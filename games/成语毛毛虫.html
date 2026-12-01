@@ -331,8 +331,9 @@ function startGame() {
   $('startPanel').hidden = true;
   $('gamePanel').hidden = false;
   $('endOverlay').hidden = true;
-  // 起始成语：以该字开头、且剩余链最长的几个里随机
-  var cands = GRAPH.filter(function(it){ return it.f === startChar; });
+  // 起始成语：必须与该字的筛选标准一致（至少 2 个可接邻居），避免开局死路
+  var cands = GRAPH.filter(function(it){ return it.f === startChar && neighbors(it.w, mode).length >= 2; });
+  if (!cands.length) cands = GRAPH.filter(function(it){ return it.f === startChar && neighbors(it.w, mode).length >= 1; });
   cands.sort(function(a,b){ return remaining(b.w,mode,8) - remaining(a.w,mode,8); });
   var topN = cands.slice(0, Math.min(4, cands.length));
   var picked = topN.length ? topN[Math.floor(Math.random()*topN.length)] : cands[0];
