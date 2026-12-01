@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>成语寻宝大冒险</title>
+<style>
+  :root {
+    --card: #ffffff;
+    --ink: #23304a;
+    --muted: #6b7893;
+    --gold: #f4b942;
+    --orange: #ef8b3c;
+    --green: #3fae6b;
+    --red: #e26060;
+    --line: #e4e9f5;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(circle at 8% 0%, #e6efff 0%, #f5f9ff 52%, #eef4ff 100%);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .app { width: min(100%, 680px); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 0 4px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 900; color: #d9702a; }
+  .brand svg { width: 30px; height: 30px; }
+  .chip { background: #fff; color: #7a88a3; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 3px 10px rgba(70,100,160,.08); }
+  .card { background: var(--card); border-radius: 22px; box-shadow: 0 10px 30px rgba(60,100,160,.10); padding: 18px; }
+
+  /* 开始面板 */
+  .hero { text-align: center; padding: 8px 4px 4px; }
+  .hero-logo { width: 88px; height: 88px; margin: 0 auto 10px; border-radius: 26px; background: linear-gradient(145deg,#ffe0ad,#ffb56b); display: grid; place-items: center; box-shadow: 0 8px 18px rgba(240,150,70,.28); }
+  .hero-logo svg { width: 66px; height: 66px; }
+  h1 { font-size: 26px; margin: 0 0 6px; color: #d9702a; letter-spacing: 1px; }
+  .subtitle { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 16px; }
+  .section-title { font-size: 13px; color: var(--muted); font-weight: 800; margin: 12px 0 8px; text-align: left; }
+  .grade-row { display: flex; gap: 8px; }
+  .grade-btn {
+    flex: 1; border: 2px solid #e6ecf8; background: #f8faff; border-radius: 14px;
+    padding: 10px 0; font-size: 14px; font-weight: 800; color: #6b7893; cursor: pointer;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .grade-btn:active { transform: scale(.96); }
+  .grade-btn.on { border-color: #f0a53c; background: #fff3e4; color: #d96b1e; }
+  .start-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 16px 2px 12px; }
+  .btn {
+    width: 100%; border: none; border-radius: 16px; padding: 14px; font-size: 17px; font-weight: 900;
+    color: #fff; background: linear-gradient(180deg,#f6a95a,#ea8033); box-shadow: 0 5px 0 #c96822; cursor: pointer;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c96822; }
+  .btn.ghost { margin-top: 10px; background: #f2f6ff; color: #7b89a3; box-shadow: 0 4px 0 #dfe6f3; font-size: 14px; }
+
+  /* HUD */
+  .hud { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 10px; }
+  .hud-item { background: #fff; border-radius: 14px; padding: 8px 10px; text-align: center; box-shadow: 0 3px 10px rgba(70,100,160,.07); }
+  .hud-item span { display: block; font-size: 11px; color: var(--muted); font-weight: 700; }
+  .hud-item b { display: block; font-size: 17px; color: #d9702a; margin-top: 2px; }
+
+  /* 地图场景 */
+  .map {
+    position: relative; height: 236px; border-radius: 20px; overflow: hidden;
+    border: 3px solid #fff; box-shadow: 0 8px 22px rgba(60,100,160,.12);
+    background: linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 64%, var(--ground1) 64%, var(--ground2) 100%);
+    transition: background .6s ease;
+  }
+  .map.stage-0 { --sky1:#a9e6ff; --sky2:#e9fbd8; --ground1:#8ed36a; --ground2:#69b950; --hill:#79c465; }
+  .map.stage-1 { --sky1:#bfeaff; --sky2:#e6f9ff; --ground1:#7fd6a8; --ground2:#4fb98b; --hill:#69c9a0; }
+  .map.stage-2 { --sky1:#ffe0a8; --sky2:#fff2cf; --ground1:#f2c987; --ground2:#e5ae66; --hill:#e8bd7f; }
+  .map.stage-3 { --sky1:#cfe6ff; --sky2:#eff7ff; --ground1:#e3f1ff; --ground2:#bcd9f2; --hill:#d6e9fa; }
+  .map.stage-4 { --sky1:#c9c0ff; --sky2:#f0eaff; --ground1:#b9a8e8; --ground2:#9a86d2; --hill:#ab98dd; }
+  .sun { position: absolute; top: 14px; right: 20px; width: 40px; height: 40px; border-radius: 50%; background: #ffe08a; box-shadow: 0 0 0 8px rgba(255,224,138,.32), 0 0 0 16px rgba(255,224,138,.14); }
+  .cloud { position: absolute; background: rgba(255,255,255,.92); border-radius: 999px; animation: drift 18s linear infinite; }
+  .cloud::before, .cloud::after { content: ""; position: absolute; background: rgba(255,255,255,.92); border-radius: 50%; }
+  .cloud.a { width: 74px; height: 20px; top: 30px; left: 34px; }
+  .cloud.a::before { width: 30px; height: 30px; top: -15px; left: 14px; }
+  .cloud.a::after { width: 22px; height: 22px; top: -10px; left: 42px; }
+  .cloud.b { width: 54px; height: 15px; top: 62px; left: 210px; opacity: .72; animation-duration: 24s; }
+  .cloud.b::before { width: 22px; height: 22px; top: -11px; left: 10px; }
+  .cloud.b::after { width: 16px; height: 16px; top: -8px; left: 30px; }
+  @keyframes drift { 0%,100% { transform: translateX(0); } 50% { transform: translateX(28px); } }
+  .hill { position: absolute; bottom: 26%; border-radius: 50% 50% 0 0; background: var(--hill); opacity: .8; }
+  .hill.h1 { width: 210px; height: 70px; left: -40px; }
+  .hill.h2 { width: 260px; height: 86px; right: -60px; }
+  .ground-texture { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; background: repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 16px, transparent 16px 32px); opacity: .5; }
+  .deco-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .trail { position: absolute; left: 0; right: 0; bottom: 14px; height: 78px; z-index: 3; }
+  .trail svg { width: 100%; height: 100%; }
+  .stop { position: absolute; bottom: 14px; transform: translateX(-50%); text-align: center; z-index: 6; }
+  .stop-dot { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 3px solid #cfd9ea; display: grid; place-items: center; font-size: 12px; font-weight: 900; color: #7a88a3; box-shadow: 0 3px 8px rgba(40,70,120,.16); transition: transform .3s ease; }
+  .stop.on .stop-dot { background: #ffd98a; border-color: #f0a53c; color: #a55a10; transform: scale(1.16); }
+  .stop.done .stop-dot { background: #8fe0a8; border-color: #3fae6b; color: #fff; }
+  .stop-label { font-size: 10px; margin-top: 4px; color: #3c4a63; background: rgba(255,255,255,.82); padding: 2px 6px; border-radius: 8px; white-space: nowrap; font-weight: 700; }
+  .fox {
+    position: absolute; width: 92px; bottom: 30px; left: 8%; z-index: 7;
+    transform: translateX(-50%); transform-origin: 50% 100%;
+    transition: left .7s cubic-bezier(.34,1.25,.64,1), bottom .7s cubic-bezier(.34,1.25,.64,1);
+    filter: drop-shadow(0 5px 4px rgba(50,70,60,.25));
+  }
+  .fox.jump { animation: foxJump .7s cubic-bezier(.34,1.4,.64,1); }
+  .fox.shake { animation: foxShake .35s ease; }
+  @keyframes foxJump { 0%,100% { margin-top:0; } 40% { margin-top:-26px; } 70% { margin-top:-4px; } }
+  @keyframes foxShake { 0%,100% { margin-left:0; } 25% { margin-left:-7px; } 50% { margin-left:6px; } 75% { margin-left:-3px; } }
+  .fox .happy-eye { display: none; }
+  .fox.happy .open-eye { display: none; }
+  .fox.happy .happy-eye { display: block; }
+  .speech {
+    position: absolute; z-index: 8; bottom: 112px; left: 8%; transform: translateX(-50%);
+    background: #fff; color: #d9702a; font-size: 12px; font-weight: 800; padding: 6px 10px;
+    border-radius: 12px; box-shadow: 0 3px 10px rgba(50,80,130,.16); white-space: nowrap;
+    opacity: 0; transition: opacity .2s ease, left .7s ease;
+  }
+  .speech::after { content: ""; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .speech.show { opacity: 1; }
+
+  /* 题目区 */
+  .quiz { margin-top: 12px; }
+  .question { font-size: 36px; font-weight: 900; text-align: center; letter-spacing: 5px; padding: 12px 0 4px; line-height: 1.4; }
+  .ch { display: inline-block; min-width: 30px; }
+  .blank { display: inline-block; width: 42px; height: 46px; line-height: 40px; border-radius: 10px; border: 3px dashed #f0a53c; background: #fff8ea; color: #f0a53c; margin: 0 3px; vertical-align: middle; font-size: 24px; }
+  .hint { text-align: center; color: #c47a1a; font-weight: 800; min-height: 22px; margin-top: 4px; font-size: 14px; }
+  .feedback { text-align: center; font-weight: 900; min-height: 24px; margin-top: 4px; color: var(--green); font-size: 15px; }
+  .options { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-top: 10px; }
+  .opt {
+    position: relative; border: 2px solid #dfe7f6; background: linear-gradient(180deg,#fff,#f3f7ff);
+    border-radius: 16px; padding: 16px 4px 12px; font-size: 27px; font-weight: 900; color: var(--ink);
+    box-shadow: 0 4px 0 #dbe4f4; cursor: pointer; transition: transform .12s ease;
+  }
+  .opt:active { transform: translateY(2px); box-shadow: 0 2px 0 #dbe4f4; }
+  .opt .tag { position: absolute; top: 5px; left: 8px; font-size: 11px; color: #8b98b0; font-weight: 800; }
+  .opt.right { background: #e8ffef; border-color: #49b978; box-shadow: 0 4px 0 #b6e4c8; }
+  .opt.wrong { background: #fff0f0; border-color: #e87777; animation: optShake .35s ease; }
+  @keyframes optShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+
+  /* 弹层 */
+  .overlay { position: fixed; inset: 0; background: rgba(24,38,66,.45); display: grid; place-items: center; z-index: 50; padding: 18px; }
+  .overlay[hidden] { display: none; }
+  .overlay-card { background: #fff; border-radius: 24px; padding: 26px 22px; width: min(100%,420px); text-align: center; box-shadow: 0 20px 50px rgba(20,40,80,.25); }
+  .overlay-card h2 { margin: 8px 0 6px; color: #d9702a; font-size: 24px; }
+  .overlay-card p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 18px; }
+  .overlay-star { width: 76px; height: 76px; margin: 0 auto; }
+  .rank { display: inline-block; background: #fff4e0; color: #c8791d; border-radius: 999px; padding: 6px 16px; font-weight: 900; margin-bottom: 12px; }
+
+  /* 粒子 */
+  .particle { position: fixed; z-index: 60; pointer-events: none; font-size: 22px; font-weight: 900; animation: particleFly .95s ease forwards; }
+  @keyframes particleFly { 0% { transform: translate(0,0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx),var(--dy)) rotate(320deg) scale(.3); opacity: 0; } }
+  .fly-star { position: fixed; z-index: 61; pointer-events: none; font-size: 24px; color: var(--gold); transition: left .6s cubic-bezier(.4,0,.6,1), top .6s cubic-bezier(.4,0,.6,1), transform .6s ease, opacity .6s ease; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 520px) {
+    body { padding: 8px; }
+    .card { padding: 14px; }
+    .question { font-size: 30px; }
+    .opt { font-size: 24px; padding: 14px 2px 10px; }
+    .map { height: 210px; }
+    .fox { width: 80px; }
+    .stop-label { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 12 L9 3 L17 9 Z" fill="#ef8b3c"/><path d="M34 12 L31 3 L23 9 Z" fill="#ef8b3c"/><ellipse cx="20" cy="23" rx="15" ry="13" fill="#f59a4b"/><path d="M8 25 Q20 38 32 25 Q20 32 8 25 Z" fill="#fff3e6"/><circle cx="15" cy="21" r="2" fill="#3a2b22"/><circle cx="25" cy="21" r="2" fill="#3a2b22"/><ellipse cx="20" cy="28" rx="2.6" ry="2" fill="#3a2b22"/></svg>
+      成语寻宝大冒险
+    </div>
+    <div class="chip">答对成语 · 收集星星</div>
+  </div>
+
+  <div class="card" id="startPanel">
+    <div class="hero">
+      <div class="hero-logo">
+        <svg viewBox="0 0 80 80" aria-hidden="true"><path d="M12 26 L18 6 L34 18 Z" fill="#ef8b3c"/><path d="M68 26 L62 6 L46 18 Z" fill="#ef8b3c"/><path d="M16 24 L19 12 L27 19 Z" fill="#ffd1a8"/><path d="M64 24 L61 12 L53 19 Z" fill="#ffd1a8"/><ellipse cx="40" cy="48" rx="30" ry="25" fill="#f59a4b"/><path d="M18 50 Q40 70 62 50 Q40 62 18 50 Z" fill="#fff3e6"/><circle cx="30" cy="43" r="3.4" fill="#3a2b22"/><circle cx="50" cy="43" r="3.4" fill="#3a2b22"/><ellipse cx="40" cy="55" rx="4" ry="3" fill="#3a2b22"/><path d="M40 58 q-5 5 -9 1 M40 58 q5 5 9 1" stroke="#b26a3c" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      </div>
+      <h1>成语寻宝大冒险</h1>
+      <p class="subtitle">帮小狐狸穿过森林、小溪、沙漠、雪山，最后打开城堡宝箱。<br>答对就能得到星星，连错两次会有拼音提示哦！</p>
+    </div>
+    <div class="section-title">选择你的年级</div>
+    <div class="grade-row" id="gradeRow"></div>
+    <div class="start-meta">
+      <span id="bankInfo">题库：60 题</span>
+      <span id="bestInfo">最高纪录：0 颗星</span>
+    </div>
+    <button class="btn" id="startBtn">出发寻宝</button>
+    <button class="btn ghost" id="resetBtn">清空进度，重新开始</button>
+  </div>
+
+  <div class="card" id="gamePanel" hidden>
+    <div class="hud">
+      <div class="hud-item"><span>当前关卡</span><b id="hudLevel">1 / 5</b></div>
+      <div class="hud-item"><span>我的星星</span><b id="hudStars">0 / 20</b></div>
+      <div class="hud-item"><span>题目进度</span><b id="hudQ">1 / 20</b></div>
+    </div>
+
+    <div class="map stage-0" id="map">
+      <div class="sun"></div>
+      <div class="cloud a"></div>
+      <div class="cloud b"></div>
+      <div class="hill h1"></div>
+      <div class="hill h2"></div>
+      <div class="ground-texture"></div>
+      <div class="deco-layer" id="decoLayer"></div>
+      <div class="trail">
+        <svg viewBox="0 0 600 78" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M48 60 C130 18 190 68 270 42 C350 16 410 66 490 38 C540 22 566 44 578 30" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 12"/>
+        </svg>
+      </div>
+
+      <div class="stop" id="stop0" style="left:8%"><div class="stop-dot">1</div><div class="stop-label">森林</div></div>
+      <div class="stop" id="stop1" style="left:29%"><div class="stop-dot">2</div><div class="stop-label">小溪</div></div>
+      <div class="stop" id="stop2" style="left:50%"><div class="stop-dot">3</div><div class="stop-label">沙漠</div></div>
+      <div class="stop" id="stop3" style="left:71%"><div class="stop-dot">4</div><div class="stop-label">雪山</div></div>
+      <div class="stop" id="stop4" style="left:92%"><div class="stop-dot">5</div><div class="stop-label">城堡</div></div>
+
+      <svg class="fox" id="fox" viewBox="0 0 120 100" aria-hidden="true">
+        <g class="tail"><path d="M88 70 Q118 62 112 30 Q104 48 80 54 Z" fill="#e88135"/><path d="M111 33 Q104 50 86 56" stroke="#fff3e6" stroke-width="8" fill="none" stroke-linecap="round"/></g>
+        <path d="M44 48 L38 18 L62 34 Z" fill="#ef8b3c"/><path d="M76 48 L82 18 L58 34 Z" fill="#ef8b3c"/>
+        <path d="M45 43 L42 27 L53 35 Z" fill="#ffd1a8"/><path d="M75 43 L78 27 L67 35 Z" fill="#ffd1a8"/>
+        <ellipse cx="60" cy="70" rx="28" ry="22" fill="#f59a4b"/>
+        <ellipse cx="60" cy="76" rx="18" ry="12" fill="#fff3e6"/>
+        <ellipse cx="60" cy="52" rx="30" ry="25" fill="#f79b4c"/>
+        <path d="M34 55 Q60 78 86 55 Q60 70 34 55 Z" fill="#fff3e6"/>
+        <g class="open-eye"><circle cx="49" cy="49" r="3.4" fill="#3a2b22"/><circle cx="71" cy="49" r="3.4" fill="#3a2b22"/><circle cx="50" cy="48" r="1.1" fill="#fff"/><circle cx="72" cy="48" r="1.1" fill="#fff"/></g>
+        <g class="happy-eye"><path d="M44 50 Q49 44 54 50" stroke="#3a2b22" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M66 50 Q71 44 76 50" stroke="#3a2b22" stroke-width="2.8" fill="none" stroke-linecap="round"/></g>
+        <ellipse cx="60" cy="61" rx="4.2" ry="3" fill="#3a2b22"/>
+        <path d="M60 64 q-5 5 -9 1 M60 64 q5 5 9 1" stroke="#b26a3c" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <ellipse cx="39" cy="61" rx="5" ry="3" fill="#ffb3a0" opacity=".7"/><ellipse cx="81" cy="61" rx="5" ry="3" fill="#ffb3a0" opacity=".7"/>
+      </svg>
+      <div class="speech" id="speech">出发啦！</div>
+    </div>
+
+    <div class="quiz">
+      <div class="question" id="question"></div>
+      <div class="hint" id="hint"></div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback"></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="levelOverlay" hidden>
+  <div class="overlay-card">
+    <svg class="overlay-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 L62 36 L95 38 L69 58 L78 90 L50 72 L22 90 L31 58 L5 38 L38 36 Z" fill="#f4b942" stroke="#e09a20" stroke-width="4" stroke-linejoin="round"/></svg>
+    <h2 id="levelTitle">通关！</h2>
+    <p id="levelText"></p>
+    <button class="btn" id="levelBtn">继续前进</button>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay" hidden>
+  <div class="overlay-card">
+    <svg class="overlay-star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 L62 36 L95 38 L69 58 L78 90 L50 72 L22 90 L31 58 L5 38 L38 36 Z" fill="#f4b942" stroke="#e09a20" stroke-width="4" stroke-linejoin="round"/></svg>
+    <div class="rank" id="rankText">小冒险家</div>
+    <h2>宝箱打开啦！</h2>
+    <p id="endText"></p>
+    <button class="btn" id="againBtn">再玩一次</button>
+    <button class="btn ghost" id="backBtn">换个年级</button>
+  </div>
+</div>
+
+<script>
+  var BANK = {
+    1: [
+      ["一( )无际", "望,忘,旺,妄", "望", "wàng"],
+      ["大( )小怪", "惊,京,经,精", "惊", "jīng"],
+      ["画( )添足", "蛇,舌,折,社", "蛇", "shé"],
+      ["守( )待兔", "株,珠,诸,猪", "株", "zhū"],
+      ["亡羊补( )", "牢,劳,老,捞", "牢", "láo"],
+      ["井底之( )", "蛙,娃,洼,哇", "蛙", "wā"],
+      ["狐假( )威", "虎,马,兔,牛", "虎", "hǔ"],
+      ["对( )弹琴", "牛,午,妞,纽", "牛", "niú"],
+      ["画蛇( )足", "添,天,田,甜", "添", "tiān"],
+      ["掩( )盗铃", "耳,尔,二,而", "耳", "ěr"],
+      ["刻舟求( )", "剑,见,建,健", "剑", "jiàn"],
+      ["坐井( )天", "观,关,官,馆", "观", "guān"],
+      ["拔苗( )长", "助,住,注,著", "助", "zhù"],
+      ["自相( )盾", "矛,毛,猫,帽", "矛", "máo"],
+      ["滥( )充数", "竽,鱼,于,余", "竽", "yú"],
+      ["( )到成功", "马,吗,码,妈", "马", "mǎ"],
+      ["一( )二白", "清,青,轻,倾", "清", "qīng"],
+      ["九( )一毛", "牛,午,扭,纽", "牛", "niú"],
+      ["打草( )蛇", "惊,京,经,精", "惊", "jīng"],
+      ["( )前顾后", "瞻,占,站,战", "瞻", "zhān"],
+      ["一心一( )", "意,义,议,易", "意", "yì"],
+      ["( )上八下", "七,漆,妻,栖", "七", "qī"],
+      ["( )面八方", "四,似,寺,肆", "四", "sì"],
+      ["五( )十色", "光,广,关,观", "光", "guāng"],
+      ["( )颜六色", "五,舞,午,伍", "五", "wǔ"],
+      ["七( )八落", "零,灵,铃,龄", "零", "líng"],
+      ["十( )十美", "全,权,泉,拳", "全", "quán"],
+      ["( )发百中", "百,柏,伯,摆", "百", "bǎi"],
+      ["百( )百胜", "战,站,占,展", "战", "zhàn"],
+      ["千( )万水", "山,三,衫,删", "山", "shān"],
+      ["万( )一心", "众,重,仲,种", "众", "zhòng"],
+      ["( )马当先", "一,衣,医,依", "一", "yī"],
+      ["生龙活( )", "虎,马,兔,牛", "虎", "hǔ"],
+      ["( )到渠成", "水,谁,睡,税", "水", "shuǐ"],
+      ["( )心二意", "三,山,衫,删", "三", "sān"],
+      ["两( )其美", "全,权,泉,拳", "全", "quán"],
+      ["( )举两得", "一,衣,医,依", "一", "yī"],
+      ["大( )小异", "同,铜,童,桐", "同", "tóng"],
+      ["( )因后果", "前,钱,潜,虔", "前", "qián"],
+      ["( )顾右盼", "左,佐,坐,座", "左", "zuǒ"],
+      ["( )张西望", "东,冬,懂,动", "东", "dōng"],
+      ["欢天喜( )", "地,弟,递,帝", "地", "dì"],
+      ["自言自( )", "语,雨,羽,宇", "语", "yǔ"],
+      ["( )影无踪", "无,吴,吾,梧", "无", "wú"],
+      ["( )始有终", "有,友,又,右", "有", "yǒu"],
+      ["一五一( )", "十,石,时,识", "十", "shí"],
+      ["不知不( )", "觉,决,绝,诀", "觉", "jué"],
+      ["( )由自在", "自,字,子,紫", "自", "zì"],
+      ["( )才多艺", "多,朵,躲,夺", "多", "duō"],
+      ["四( )楚歌", "面,棉,眠,绵", "面", "miàn"],
+      ["三( )五次", "番,翻,凡,繁", "番", "fān"],
+      ["取( )补短", "长,常,场,尝", "长", "cháng"],
+      ["一( )二净", "干,甘,杆,竿", "干", "gān"],
+      ["一举一( )", "动,洞,冻,栋", "动", "dòng"],
+      ["一言为( )", "定,订,钉,盯", "定", "dìng"],
+      ["一目了( )", "然,燃,冉,苒", "然", "rán"],
+      ["一路顺( )", "风,丰,封,疯", "风", "fēng"],
+      ["一帆风( )", "顺,瞬,舜,润", "顺", "shùn"],
+      ["小心( )翼", "翼,亦,异,忆", "翼", "yì"],
+      ["井井有( )", "条,调,跳,桃", "条", "tiáo"]
+    ],
+    2: [
+      ["五( )缤纷", "彩,采,菜,踩", "彩", "cǎi"],
+      ["春华秋( )", "实,十,时,石", "实", "shí"],
+      ["秋高气( )", "爽,双,霜,水", "爽", "shuǎng"],
+      ["天高云( )", "淡,谈,蛋,但", "淡", "dàn"],
+      ["( )流不息", "川,穿,传,船", "川", "chuān"],
+      ["川流不( )", "息,西,希,洗", "息", "xī"],
+      ["引人注( )", "目,木,母,慕", "目", "mù"],
+      ["兴高采( )", "烈,列,裂,劣", "烈", "liè"],
+      ["多多( )善", "益,意,义,易", "益", "yì"],
+      ["小( )玲珑", "巧,悄,桥,乔", "巧", "qiǎo"],
+      ["( )羊补牢", "亡,王,网,忘", "亡", "wáng"],
+      ["目不转( )", "睛,晴,请,清", "睛", "jīng"],
+      ["眉开眼( )", "笑,孝,效,校", "笑", "xiào"],
+      ["亡( )补牢", "羊,洋,阳,杨", "羊", "yáng"],
+      ["风( )日丽", "和,河,禾,何", "和", "hé"],
+      ["( )丽多彩", "绚,询,巡,旬", "绚", "xuàn"],
+      ["锦上添( )", "花,华,画,化", "花", "huā"],
+      ["雪中送( )", "炭,叹,碳,摊", "炭", "tàn"],
+      ["( )致勃勃", "兴,心,新,信", "兴", "xìng"],
+      ["自( )自语", "言,颜,严,沿", "言", "yán"],
+      ["鸟( )花香", "语,雨,羽,宇", "语", "yǔ"],
+      ["( )紫千红", "万,碗,晚,挽", "万", "wàn"],
+      ["春( )花开", "暖,缓,焕,唤", "暖", "nuǎn"],
+      ["( )色满园", "春,椿,纯,唇", "春", "chūn"],
+      ["百( )争鸣", "鸟,岛,呜,乌", "鸟", "niǎo"],
+      ["( )空万里", "晴,情,清,请", "晴", "qíng"],
+      ["万里无( )", "云,运,匀,蕴", "云", "yún"],
+      ["鹅( )大雪", "毛,猫,茅,锚", "毛", "máo"],
+      ["( )日炎炎", "烈,列,裂,劣", "烈", "liè"],
+      ["骄( )似火", "阳,羊,洋,杨", "阳", "yáng"],
+      ["( )花似锦", "如,入,儒,褥", "如", "rú"],
+      ["( )山绿水", "青,清,轻,倾", "青", "qīng"],
+      ["( )光闪闪", "金,今,斤,津", "金", "jīn"],
+      ["( )芒万丈", "光,广,关,观", "光", "guāng"],
+      ["( )里挑一", "万,碗,晚,挽", "万", "wàn"],
+      ["( )无仅有", "绝,决,觉,诀", "绝", "jué"],
+      ["( )所周知", "众,重,仲,种", "众", "zhòng"],
+      ["( )口同声", "异,意,义,易", "异", "yì"],
+      ["( )手八脚", "七,漆,妻,栖", "七", "qī"],
+      ["( )嘴八舌", "七,漆,妻,栖", "七", "qī"],
+      ["( )神无主", "六,路,录,陆", "六", "liù"],
+      ["( )仙过海", "八,巴,疤,笆", "八", "bā"],
+      ["( )面三刀", "两,俩,亮,量", "两", "liǎng"],
+      ["( )头六臂", "三,山,衫,删", "三", "sān"],
+      ["( )目寸光", "鼠,薯,署,蜀", "鼠", "shǔ"],
+      ["( )马平川", "一,衣,医,依", "一", "yī"],
+      ["( )鼓作气", "一,衣,医,依", "一", "yī"],
+      ["( )鸣惊人", "一,衣,医,依", "一", "yī"],
+      ["三( )两短", "长,常,场,尝", "长", "cháng"],
+      ["五( )四海", "湖,胡,壶,虎", "湖", "hú"],
+      ["四( )为家", "海,害,孩,骇", "海", "hǎi"],
+      ["人( )人海", "山,三,衫,删", "山", "shān"],
+      ["车( )马龙", "水,谁,睡,税", "水", "shuǐ"],
+      ["张灯( )彩", "结,节,杰,捷", "结", "jié"],
+      ["百花( )放", "齐,其,奇,骑", "齐", "qí"],
+      ["争( )斗艳", "奇,其,骑,棋", "奇", "qí"],
+      ["生机( )勃", "勃,博,薄,搏", "勃", "bó"],
+      ["( )水行舟", "逆,尼,泥,呢", "逆", "nì"],
+      ["( )手牵羊", "顺,瞬,舜,润", "顺", "shùn"],
+      ["( )花流水", "落,洛,络,骆", "落", "luò"]
+    ],
+    3: [
+      ["闻鸡起( )", "舞,武,伍,午", "舞", "wǔ"],
+      ["胸有成( )", "竹,足,烛,逐", "竹", "zhú"],
+      ["熟能生( )", "巧,悄,桥,乔", "巧", "qiǎo"],
+      ["循( )渐进", "序,叙,绪,须", "序", "xù"],
+      ["温故而( )新", "知,之,芝,枝", "知", "zhī"],
+      ["学而不( )", "厌,宴,艳,验", "厌", "yàn"],
+      ["不耻下( )", "问,闻,文,纹", "问", "wèn"],
+      ["举一( )三", "反,返,饭,犯", "反", "fǎn"],
+      ["专心( )志", "致,至,志,治", "致", "zhì"],
+      ["聚精会( )", "神,身,深,申", "神", "shén"],
+      ["全神( )注", "贯,惯,冠,观", "贯", "guàn"],
+      ["兴味( )然", "盎,昂,仰,迎", "盎", "àng"],
+      ["不( )而同", "约,越,月,阅", "约", "yuē"],
+      ["难以( )怀", "忘,望,妄,旺", "忘", "wàng"],
+      ["恍然大( )", "悟,误,雾,物", "悟", "wù"],
+      ["肃然起( )", "敬,静,境,净", "敬", "jìng"],
+      ["情不自( )", "禁,今,金,津", "禁", "jīn"],
+      ["应接不( )", "暇,霞,狭,峡", "暇", "xiá"],
+      ["一举( )得", "两,俩,亮,量", "两", "liǎng"],
+      ["( )之不理", "置,至,致,治", "置", "zhì"],
+      ["废寝忘( )", "食,十,时,石", "食", "shí"],
+      ["( )以继日", "夜,页,业,叶", "夜", "yè"],
+      ["( )不释卷", "手,首,守,受", "手", "shǒu"],
+      ["( )览群书", "博,薄,搏,泊", "博", "bó"],
+      ["学( )五车", "富,负,复,付", "富", "fù"],
+      ["( )思苦想", "冥,明,名,鸣", "冥", "míng"],
+      ["斩( )截铁", "钉,订,盯,町", "钉", "dīng"],
+      ["( )强不息", "自,字,子,紫", "自", "zì"],
+      ["( )发图强", "奋,愤,粪,分", "奋", "fèn"],
+      ["( )志成城", "众,重,仲,种", "众", "zhòng"],
+      ["( )心协力", "齐,其,奇,骑", "齐", "qí"],
+      ["纷( )沓来", "至,致,制,治", "至", "zhì"],
+      ["( )手空拳", "赤,斥,翅,啻", "赤", "chì"],
+      ["( )类旁通", "触,处,楚,储", "触", "chù"],
+      ["( )雀无声", "鸦,鸭,压,呀", "鸦", "yā"],
+      ["( )无声息", "悄,桥,乔,翘", "悄", "qiǎo"],
+      ["( )有所思", "若,弱,热,惹", "若", "ruò"],
+      ["疑( )不解", "惑,或,货,获", "惑", "huò"],
+      ["( )然大怒", "勃,薄,搏,泊", "勃", "bó"],
+      ["( )头丧气", "垂,锤,捶,陲", "垂", "chuí"],
+      ["( )采飞扬", "神,身,深,申", "神", "shén"],
+      ["( )笑风生", "谈,谭,摊,滩", "谈", "tán"],
+      ["( )不虚传", "名,明,鸣,铭", "名", "míng"],
+      ["不甘( )弱", "示,是,事,试", "示", "shì"],
+      ["不( )上下", "相,像,象,向", "相", "xiāng"],
+      ["不( )不忙", "慌,荒,簧,皇", "慌", "huāng"],
+      ["坚定不( )", "移,遗,宜,疑", "移", "yí"],
+      ["日( )月累", "积,集,及,极", "积", "jī"],
+      ["积( )成多", "少,小,晓,孝", "少", "shǎo"],
+      ["学无( )境", "止,只,纸,指", "止", "zhǐ"],
+      ["苦( )甘来", "尽,进,近,劲", "尽", "jìn"],
+      ["苦( )婆心", "口,扣,寇,叩", "口", "kǒu"],
+      ["语( )心长", "重,仲,众,种", "重", "zhòng"],
+      ["意味( )长", "深,身,升,生", "深", "shēn"],
+      ["( )不暇接", "目,木,母,慕", "目", "mù"],
+      ["( )老还童", "返,反,饭,犯", "返", "fǎn"],
+      ["( )有所成", "学,雪,血,穴", "学", "xué"],
+      ["( )海无涯", "学,雪,血,穴", "学", "xué"],
+      ["( )弓蛇影", "杯,悲,北,备", "杯", "bēi"],
+      ["半途而( )", "废,费,肺,沸", "废", "fèi"]
+    ],
+    4: [
+      ["完( )归赵", "璧,壁,避,碧", "璧", "bì"],
+      ["负( )请罪", "荆,京,经,惊", "荆", "jīng"],
+      ["卧薪尝( )", "胆,但,淡,蛋", "胆", "dǎn"],
+      ["纸上谈( )", "兵,冰,宾,并", "兵", "bīng"],
+      ["四面( )歌", "楚,处,础,储", "楚", "chǔ"],
+      ["草木皆( )", "兵,冰,宾,并", "兵", "bīng"],
+      ["围魏救( )", "赵,照,兆,召", "赵", "zhào"],
+      ["退避三( )", "舍,社,设,射", "舍", "shè"],
+      ["一鸣( )人", "惊,京,经,精", "惊", "jīng"],
+      ["画龙点( )", "睛,晴,清,情", "睛", "jīng"],
+      ["胸有( )竹", "成,城,程,诚", "成", "chéng"],
+      ["一丝不( )", "苟,狗,拘,够", "苟", "gǒu"],
+      ["锲而不( )", "舍,社,设,射", "舍", "shě"],
+      ["坚持不( )", "懈,解,鞋,谢", "懈", "xiè"],
+      ["实事求( )", "是,事,世,试", "是", "shì"],
+      ["精( )求精", "益,意,义,易", "益", "yì"],
+      ["别具( )心", "匠,将,江,酱", "匠", "jiàng"],
+      ["络绎不( )", "绝,决,觉,诀", "绝", "jué"],
+      ["突( )其来", "如,入,儒,褥", "如", "rú"],
+      ["不知所( )", "措,错,挫,座", "措", "cuò"],
+      ["三( )茅庐", "顾,固,故,雇", "顾", "gù"],
+      ["草( )借箭", "船,穿,传,串", "船", "chuán"],
+      ["( )门弄斧", "班,斑,搬,般", "班", "bān"],
+      ["( )胆忠心", "赤,斥,翅,啻", "赤", "chì"],
+      ["( )义凛然", "大,太,天,犬", "大", "dà"],
+      ["( )死如归", "视,是,事,试", "视", "shì"],
+      ["( )屈一指", "首,手,守,受", "首", "shǒu"],
+      ["( )无前例", "史,使,始,士", "史", "shǐ"],
+      ["( )思广益", "集,及,极,急", "集", "jí"],
+      ["( )思妙想", "奇,其,骑,棋", "奇", "qí"],
+      ["( )开生面", "别,变,便,遍", "别", "bié"],
+      ["( )具一格", "别,变,便,遍", "别", "bié"],
+      ["( )出心裁", "别,变,便,遍", "别", "bié"],
+      ["( )然不同", "截,接,街,节", "截", "jié"],
+      ["( )然有序", "井,景,警,镜", "井", "jǐng"],
+      ["( )然自得", "怡,移,宜,遗", "怡", "yí"],
+      ["( )瞪口呆", "目,木,母,慕", "目", "mù"],
+      ["( )飞色舞", "眉,梅,煤,霉", "眉", "méi"],
+      ["( )舞足蹈", "手,首,守,受", "手", "shǒu"],
+      ["( )冠李戴", "张,章,长,常", "张", "zhāng"],
+      ["( )天动地", "惊,京,经,精", "惊", "jīng"],
+      ["( )天盖地", "铺,捕,浦,谱", "铺", "pū"],
+      ["( )落石出", "水,谁,睡,税", "水", "shuǐ"],
+      ["( )清二楚", "一,衣,医,依", "一", "yī"],
+      ["( )蒸日上", "蒸,争,征,挣", "蒸", "zhēng"],
+      ["( )欣向荣", "欣,新,心,薪", "欣", "xīn"],
+      ["生生不( )", "息,西,希,洗", "息", "xī"],
+      ["不( )不慢", "紧,仅,谨,锦", "紧", "jǐn"],
+      ["有( )有据", "理,里,礼,李", "理", "lǐ"],
+      ["有( )有色", "声,生,升,牲", "声", "shēng"],
+      ["大( )全胜", "获,或,货,惑", "获", "huò"],
+      ["旗( )得胜", "开,凯,慨,楷", "开", "kāi"],
+      ["( )不由己", "身,深,申,伸", "身", "shēn"],
+      ["( )危不惧", "临,林,邻,鳞", "临", "lín"],
+      ["( )流砥柱", "中,终,钟,忠", "中", "zhōng"],
+      ["( )梁之才", "栋,冻,动,洞", "栋", "dòng"],
+      ["( )然大物", "庞,旁,傍,磅", "庞", "páng"],
+      ["( )小失大", "因,音,殷,阴", "因", "yīn"],
+      ["( )近闻名", "远,院,愿,园", "远", "yuǎn"],
+      ["( )高临下", "居,据,剧,锯", "居", "jū"]
+    ],
+    5: [
+      ["高山( )止", "仰,养,样,氧", "仰", "yǎng"],
+      ["德高( )重", "望,忘,旺,妄", "望", "wàng"],
+      ["虚怀若( )", "谷,古,股,鼓", "谷", "gǔ"],
+      ["海纳百( )", "川,穿,传,船", "川", "chuān"],
+      ["厚德( )物", "载,在,再,宰", "载", "zài"],
+      ["鞠躬尽( )", "瘁,翠,粹,萃", "瘁", "cuì"],
+      ["死而后( )", "已,己,以,依", "已", "yǐ"],
+      ["运筹帷( )", "幄,握,渥,龌", "幄", "wò"],
+      ["先( )后乐", "忧,优,幽,悠", "忧", "yōu"],
+      ["宁死不( )", "屈,曲,趋,驱", "屈", "qū"],
+      ["威武不( )", "屈,曲,趋,驱", "屈", "qū"],
+      ["淡泊明( )", "志,至,致,治", "志", "zhì"],
+      ["宁静致( )", "远,院,愿,园", "远", "yuǎn"],
+      ["舍生取( )", "义,意,益,易", "义", "yì"],
+      ["见义勇( )", "为,围,维,伟", "为", "wéi"],
+      ["出淤泥而不( )", "染,冉,苒,燃", "染", "rǎn"],
+      ["濯清涟而不( )", "妖,邀,遥,摇", "妖", "yāo"],
+      ["中通外( )", "直,值,植,殖", "直", "zhí"],
+      ["不蔓不( )", "枝,之,知,织", "枝", "zhī"],
+      ["香远益( )", "清,青,轻,倾", "清", "qīng"],
+      ["诲人( )倦", "不,步,布,部", "不", "bù"],
+      ["择( )而从", "善,扇,删,衫", "善", "shàn"],
+      ["从( )如流", "善,扇,删,衫", "善", "shàn"],
+      ["见( )思齐", "贤,咸,闲,弦", "贤", "xián"],
+      ["三( )吾身", "省,醒,姓,幸", "省", "xǐng"],
+      ["言而( )信", "有,友,又,右", "有", "yǒu"],
+      ["一( )千金", "诺,若,弱,热", "诺", "nuò"],
+      ["一言( )鼎", "九,酒,久,旧", "九", "jiǔ"],
+      ["光明( )落", "磊,蕾,类,泪", "磊", "lěi"],
+      ["堂堂( )正", "正,证,政,症", "正", "zhèng"],
+      ["大( )无私", "公,工,功,攻", "公", "gōng"],
+      ["公而( )私", "忘,望,妄,旺", "忘", "wàng"],
+      ["克( )奉公", "己,已,以,依", "己", "jǐ"],
+      ["( )心沥血", "呕,欧,偶,藕", "呕", "ǒu"],
+      ["任( )任怨", "劳,老,捞,牢", "劳", "láo"],
+      ["任( )道远", "重,仲,众,种", "重", "zhòng"],
+      ["厚( )薄发", "积,集,及,极", "积", "jī"],
+      ["博( )通今", "古,谷,股,鼓", "古", "gǔ"],
+      ["学( )中西", "贯,惯,冠,观", "贯", "guàn"],
+      ["才华( )溢", "横,衡,恒,宏", "横", "héng"],
+      ["出( )拔萃", "类,泪,累,蕾", "类", "lèi"],
+      ["卓( )不群", "尔,耳,迩,饵", "尔", "ěr"],
+      ["鹤( )鸡群", "立,力,历,厉", "立", "lì"],
+      ["独占( )头", "鳌,敖,遨,嗷", "鳌", "áo"],
+      ["名列( )茅", "前,钱,潜,虔", "前", "qián"],
+      ["后来( )上", "居,据,剧,锯", "居", "jū"],
+      ["青出( )蓝", "于,鱼,余,渔", "于", "yú"],
+      ["青( )竹马", "梅,煤,眉,霉", "梅", "méi"],
+      ["两( )无猜", "小,晓,孝,笑", "小", "xiǎo"],
+      ["志同( )合", "道,到,倒,稻", "道", "dào"],
+      ["情同( )足", "手,首,守,受", "手", "shǒu"],
+      ["肝胆( )照", "相,像,象,向", "相", "xiāng"],
+      ["推( )置腹", "心,新,欣,辛", "心", "xīn"],
+      ["( )新立异", "标,表,彪,膘", "标", "biāo"],
+      ["( )思冥想", "苦,古,股,鼓", "苦", "kǔ"],
+      ["( )之以恒", "持,迟,池,驰", "持", "chí"],
+      ["( )学相长", "教,叫,较,轿", "教", "jiào"],
+      ["( )师重道", "尊,遵,樽,蹲", "尊", "zūn"],
+      ["( )精于勤", "业,夜,叶,页", "业", "yè"],
+      ["大相( )庭", "径,经,惊,京", "径", "jìng"]
+    ]
+  };
+
+  var STAGES = [
+    { name: "蘑菇森林", line: "小狐狸走进森林，第一站开始啦！" },
+    { name: "荷叶小溪", line: "跳过小木桥，荷叶在向你招手。" },
+    { name: "烈日沙漠", line: "沙漠里藏着宝藏，继续加油！" },
+    { name: "水晶雪山", line: "雪山很安静，答对就能前进。" },
+    { name: "城堡宝箱", line: "最后一座城堡，宝箱就在前面！" }
+  ];
+
+  var DECOR = [
+    '<svg viewBox="0 0 600 236" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g opacity=".95"><path d="M58 156 V104" stroke="#8b5e3c" stroke-width="8" stroke-linecap="round"/><circle cx="58" cy="94" r="30" fill="#4fb36b"/><circle cx="38" cy="106" r="22" fill="#5fc47a"/><circle cx="78" cy="108" r="22" fill="#43a85f"/></g>' +
+      '<g opacity=".9"><path d="M520 158 V112" stroke="#8b5e3c" stroke-width="7" stroke-linecap="round"/><circle cx="520" cy="100" r="26" fill="#48ad67"/><circle cx="542" cy="112" r="19" fill="#5cc477"/></g>' +
+      '<g><path d="M132 176 q8-22 16 0 Z" fill="#e86c68"/><ellipse cx="140" cy="176" rx="12" ry="4" fill="#fff3e6"/><path d="M146 178 q6-16 12 0 Z" fill="#f08b76"/><ellipse cx="152" cy="178" rx="9" ry="3" fill="#fff3e6"/></g>' +
+      '<g fill="#fff"><circle cx="300" cy="170" r="3"/><circle cx="316" cy="184" r="2.5"/><circle cx="286" cy="186" r="2.5"/></g>' +
+      '<g stroke="#3f9c57" stroke-width="3" fill="none"><path d="M360 182 q6-12 12 0"/><path d="M372 184 q6-12 12 0"/></g>' +
+    '</svg>',
+    '<svg viewBox="0 0 600 236" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g><ellipse cx="110" cy="180" rx="34" ry="10" fill="#3fa671"/><path d="M110 180 l0-8" stroke="#2e8b5b" stroke-width="3"/><circle cx="110" cy="164" r="12" fill="#ff9ec2"/><path d="M110 164 l-5-5 M110 164 l5-5" stroke="#fff" stroke-width="2"/></g>' +
+      '<g><ellipse cx="440" cy="190" rx="42" ry="12" fill="#3fa671"/><circle cx="440" cy="172" r="14" fill="#ffd0e6"/></g>' +
+      '<g stroke="#4a9f72" stroke-width="4" fill="none"><path d="M540 184 q-6-30 4-52"/><path d="M552 184 q8-26 0-44"/></g>' +
+      '<g fill="#7fd0e8" opacity=".55"><ellipse cx="255" cy="176" rx="26" ry="5"/><ellipse cx="330" cy="196" rx="30" ry="4"/></g>' +
+    '</svg>',
+    '<svg viewBox="0 0 600 236" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g><path d="M90 180 V126 q0-12 12-12 q12 0 12 12 V180 Z" fill="#4fa86b"/><path d="M102 122 V146" stroke="#3d9259" stroke-width="4"/><path d="M90 146 q-18 0 -18-16 M114 152 q18 0 18-16" stroke="#4fa86b" stroke-width="9" stroke-linecap="round"/></g>' +
+      '<g><path d="M510 184 V140 q0-10 10-10 q10 0 10 10 V184 Z" fill="#57b477"/><path d="M520 136 V156 M510 158 q-14 0 -14-12 M530 162 q14 0 14-12" stroke="#3d9259" stroke-width="6" fill="none"/></g>' +
+      '<g fill="#fff3c4" opacity=".8"><circle cx="180" cy="180" r="2"/><circle cx="200" cy="190" r="2"/><circle cx="380" cy="176" r="2"/></g>' +
+    '</svg>',
+    '<svg viewBox="0 0 600 236" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g><path d="M80 184 L96 120 L112 184 Z" fill="#3f8f6b"/><path d="M84 160 L96 108 L108 160 Z" fill="#4fa77d"/></g>' +
+      '<g><path d="M500 184 L516 132 L532 184 Z" fill="#3f8f6b"/><path d="M504 162 L516 120 L528 162 Z" fill="#4fa77d"/></g>' +
+      '<g fill="#fff" opacity=".9"><circle cx="180" cy="70" r="3"/><circle cx="220" cy="110" r="2.5"/><circle cx="300" cy="60" r="3"/><circle cx="360" cy="120" r="2.5"/><circle cx="430" cy="80" r="3"/></g>' +
+      '<g stroke="#b6d8f2" stroke-width="3" fill="none"><path d="M250 176 l8-8 M260 178 l8-8 M270 174 l8-8"/></g>' +
+    '</svg>',
+    '<svg viewBox="0 0 600 236" preserveAspectRatio="none" aria-hidden="true">' +
+      '<g><path d="M72 184 V112 l16-12 l16 12 V184 Z" fill="#9a82c8"/><path d="M80 100 l8-22 l8 22 Z" fill="#7661a8"/><rect x="82" y="132" width="12" height="18" rx="6" fill="#ffe6a8"/></g>' +
+      '<g><path d="M500 184 V112 l16-12 l16 12 V184 Z" fill="#9a82c8"/><path d="M508 100 l8-22 l8 22 Z" fill="#7661a8"/><rect x="510" y="132" width="12" height="18" rx="6" fill="#ffe6a8"/></g>' +
+      '<g><rect x="278" y="152" width="44" height="28" rx="5" fill="#b96f3c"/><path d="M278 164 q22 14 44 0" fill="none" stroke="#f4c46b" stroke-width="5"/><rect x="296" y="160" width="8" height="10" rx="2" fill="#ffe9a8"/></g>' +
+      '<g stroke="#8267b0" stroke-width="3" fill="none"><path d="M104 100 V70 l18 6 l-18 8"/><path d="M516 100 V70 l18 6 l-18 8"/></g>' +
+    '</svg>'
+  ];
+
+  var PROGRESS_KEY = "idiom-fill-progress-v1";
+  var BEST_KEY = "idiom-fill-best-v1";
+  var SEEN_KEY = "idiom-fill-seen-v2";
+  var LEVELS = 5;
+  var PER_LEVEL = 4;
+  var TOTAL = LEVELS * PER_LEVEL;
+  var grade = 2;
+  var pool = [];
+  var idx = 0;
+  var stars = 0;
+  var wrong = 0;
+  var locked = false;
+  var audioCtx = null;
+  var speechTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function readStore(key) { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } }
+  function writeStore(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function makeQuestion(row) {
+    return { text: row[0], options: shuffle(row[1].split(",")), answer: row[2], pinyin: row[3] };
+  }
+  function buildPool() {
+    var seenData = readStore(SEEN_KEY);
+    var seenList = Array.isArray(seenData[grade]) ? seenData[grade] : [];
+    var seenSet = {};
+    seenList.forEach(function (t) { seenSet[t] = true; });
+    var fresh = [], old = [];
+    BANK[grade].forEach(function (row) {
+      if (seenSet[row[0]]) old.push(row); else fresh.push(row);
+    });
+    var picked = shuffle(fresh).slice(0, TOTAL);
+    if (picked.length < TOTAL) {
+      var inPool = {};
+      picked.forEach(function (r) { inPool[r[0]] = true; });
+      picked = picked.concat(shuffle(old).filter(function (r) { return !inPool[r[0]]; }).slice(0, TOTAL - picked.length));
+    }
+    var recent = picked.map(function (r) { return r[0]; }).concat(seenList);
+    seenData[grade] = recent.slice(0, 40);
+    writeStore(SEEN_KEY, seenData);
+    pool = picked.map(makeQuestion);
+  }
+
+  function tone(freq, dur, type, vol, delay) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(vol || 0.05, audioCtx.currentTime + (delay || 0));
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (delay || 0) + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(audioCtx.currentTime + (delay || 0));
+      osc.stop(audioCtx.currentTime + (delay || 0) + dur + 0.02);
+    } catch (e) {}
+  }
+  function sfxGood() { tone(660, .12, "sine", .06, 0); tone(880, .18, "sine", .05, .1); }
+  function sfxBad() { tone(190, .2, "triangle", .05, 0); }
+  function sfxWin() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, .22, "sine", .06, i * .12); }); }
+
+  function say(text, ms) {
+    var el = $("speech");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(speechTimer);
+    speechTimer = setTimeout(function () { el.classList.remove("show"); }, ms || 1200);
+  }
+
+  function renderGrades() {
+    var row = $("gradeRow");
+    row.innerHTML = "";
+    for (var g = 1; g <= 5; g++) {
+      var b = document.createElement("button");
+      b.className = "grade-btn" + (g === grade ? " on" : "");
+      b.textContent = g + " 年级";
+      b.setAttribute("data-grade", g);
+      b.onclick = function () {
+        grade = parseInt(this.getAttribute("data-grade"), 10);
+        renderGrades();
+        renderStart();
+      };
+      row.appendChild(b);
+    }
+  }
+  function renderStart() {
+    var best = readStore(BEST_KEY);
+    var prog = readStore(PROGRESS_KEY);
+    $("bankInfo").textContent = "题库：" + BANK[grade].length + " 题";
+    $("bestInfo").textContent = "最高纪录：" + (best[grade] || 0) + " 颗星";
+    var canResume = prog.grade === grade && prog.idx > 0 && prog.idx < TOTAL;
+    $("startBtn").textContent = canResume ? "继续上次冒险（" + prog.idx + "/" + TOTAL + "）" : "出发寻宝";
+  }
+
+  function startGame(resume) {
+    var prog = readStore(PROGRESS_KEY);
+    if (resume && prog.grade === grade && prog.idx > 0 && prog.idx < TOTAL) {
+      idx = prog.idx;
+      stars = prog.stars || 0;
+    } else {
+      idx = 0;
+      stars = 0;
+    }
+    buildPool();
+    wrong = 0;
+    locked = false;
+    $("startPanel").hidden = true;
+    $("gamePanel").hidden = false;
+    $("levelOverlay").hidden = true;
+    $("endOverlay").hidden = true;
+    render();
+    say(STAGES[Math.min(LEVELS - 1, Math.floor(idx / PER_LEVEL))].line, 1800);
+  }
+
+  function formatQuestion(text) {
+    var parts = text.split("( )");
+    var body = "";
+    parts[0].split("").forEach(function (ch) { body += '<span class="ch">' + ch + "</span>"; });
+    if (parts.length > 1) {
+      body += '<span class="blank">?</span>';
+      parts[1].split("").forEach(function (ch) { body += '<span class="ch">' + ch + "</span>"; });
+    }
+    return body;
+  }
+
+  function renderDecor(level) {
+    $("decoLayer").innerHTML = DECOR[level];
+  }
+
+  function updateFox() {
+    var p = idx / TOTAL;
+    var left = 8 + p * 84;
+    var bottom = 30 + Math.sin(p * Math.PI * 6) * 7;
+    $("fox").style.left = left + "%";
+    $("fox").style.bottom = bottom + "px";
+    $("speech").style.left = left + "%";
+  }
+
+  function render() {
+    var level = Math.min(LEVELS - 1, Math.floor(idx / PER_LEVEL));
+    var q = pool[idx];
+    if (!q) return;
+    $("map").className = "map stage-" + level;
+    renderDecor(level);
+    $("hudLevel").textContent = (level + 1) + " / " + LEVELS;
+    $("hudStars").textContent = stars + " / " + TOTAL;
+    $("hudQ").textContent = (idx + 1) + " / " + TOTAL;
+    $("question").innerHTML = formatQuestion(q.text);
+    $("hint").textContent = wrong >= 2 ? "提示：这个字读 " + q.pinyin : "";
+    $("feedback").textContent = "";
+    var box = $("options");
+    box.innerHTML = "";
+    var labels = ["A", "B", "C", "D"];
+    q.options.forEach(function (opt, i) {
+      var b = document.createElement("button");
+      b.className = "opt";
+      b.innerHTML = '<span class="tag">' + labels[i] + "</span>" + opt;
+      b.onclick = function () { answer(i, b); };
+      box.appendChild(b);
+    });
+    for (var s = 0; s < LEVELS; s++) {
+      var el = $("stop" + s);
+      el.className = "stop" + (s < level ? " done" : s === level ? " on" : "");
+    }
+    updateFox();
+  }
+
+  function particle(x, y, text, color) {
+    var el = document.createElement("div");
+    el.className = "particle";
+    el.textContent = text;
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.style.color = color;
+    el.style.setProperty("--dx", (Math.random() * 120 - 60) + "px");
+    el.style.setProperty("--dy", (-60 - Math.random() * 80) + "px");
+    document.body.appendChild(el);
+    setTimeout(function () { el.parentNode && el.parentNode.removeChild(el); }, 1000);
+  }
+  function flyStar() {
+    var from = $("fox").getBoundingClientRect();
+    var to = $("hudStars").getBoundingClientRect();
+    var el = document.createElement("div");
+    el.className = "fly-star";
+    el.textContent = "★";
+    el.style.left = (from.left + from.width / 2) + "px";
+    el.style.top = (from.top + 10) + "px";
+    document.body.appendChild(el);
+    requestAnimationFrame(function () {
+      el.style.left = (to.left + to.width / 2) + "px";
+      el.style.top = (to.top + to.height / 2) + "px";
+      el.style.transform = "scale(.5)";
+      el.style.opacity = "0";
+    });
+    setTimeout(function () { el.parentNode && el.parentNode.removeChild(el); }, 650);
+  }
+
+  function answer(i, btn) {
+    if (locked) return;
+    var q = pool[idx];
+    var chosen = q.options[i];
+    if (chosen === q.answer) {
+      locked = true;
+      wrong = 0;
+      stars++;
+      btn.className = "opt right";
+      $("feedback").textContent = "答对啦！获得一颗星星 ★";
+      $("hint").textContent = "";
+      var fox = $("fox");
+      fox.classList.add("jump", "happy");
+      setTimeout(function () { fox.classList.remove("jump", "happy"); }, 750);
+      sfxGood();
+      flyStar();
+      var r = btn.getBoundingClientRect();
+      for (var k = 0; k < 7; k++) particle(r.left + Math.random() * r.width, r.top, "★", ["#f4b942", "#ef8b3c", "#63c47a", "#7aa5ff"][k % 4]);
+      say("答对啦！" + q.text.replace("( )", q.answer), 1000);
+      setTimeout(next, 950);
+    } else {
+      wrong++;
+      btn.className = "opt wrong";
+      $("feedback").textContent = "再想一想，小狐狸在等你！";
+      var f = $("fox");
+      f.classList.add("shake");
+      setTimeout(function () { f.classList.remove("shake"); }, 380);
+      sfxBad();
+      if (wrong >= 2) $("hint").textContent = "提示：这个字读 " + q.pinyin;
+      setTimeout(function () { if (btn.parentNode) btn.className = "opt"; }, 420);
+    }
+  }
+
+  function saveProgress() {
+    writeStore(PROGRESS_KEY, { grade: grade, idx: idx, stars: stars });
+  }
+
+  function next() {
+    idx++;
+    saveProgress();
+    if (idx >= TOTAL) {
+      finish();
+      return;
+    }
+    if (idx % PER_LEVEL === 0) {
+      var doneLevel = idx / PER_LEVEL - 1;
+      $("levelTitle").textContent = "第 " + (doneLevel + 1) + " 关通过！";
+      $("levelText").textContent = STAGES[doneLevel].name + " 已经走过，现在得到 " + stars + " 颗星星。下一站：" + STAGES[doneLevel + 1].name + "。";
+      $("levelOverlay").hidden = false;
+      sfxGood();
+    } else {
+      locked = false;
+      render();
+    }
+  }
+
+  function finish() {
+    var best = readStore(BEST_KEY);
+    if (!best[grade] || stars > best[grade]) {
+      best[grade] = stars;
+      writeStore(BEST_KEY, best);
+    }
+    writeStore(PROGRESS_KEY, { grade: grade, idx: TOTAL, stars: stars });
+    var rank = stars >= 20 ? "寻宝大师" : stars >= 15 ? "勇敢探险家" : stars >= 10 ? "小冒险家" : "努力小勇士";
+    $("rankText").textContent = rank;
+    $("endText").textContent = grade + " 年级闯关完成！你一共收集了 " + stars + " 颗星星（满分 " + TOTAL + "）。" + (stars >= 20 ? "小狐狸打开宝箱，里面全是闪闪发光的星星！" : "再玩一次，也许能收集更多星星哦！");
+    $("endOverlay").hidden = false;
+    sfxWin();
+    for (var k = 0; k < 18; k++) particle(window.innerWidth / 2, window.innerHeight / 2, "★", ["#f4b942", "#ef8b3c", "#63c47a", "#7aa5ff"][k % 4]);
+  }
+
+  $("startBtn").onclick = function () { startGame(true); };
+  $("resetBtn").onclick = function () {
+    writeStore(PROGRESS_KEY, {});
+    renderStart();
+    $("startBtn").textContent = "出发寻宝";
+  };
+  $("levelBtn").onclick = function () {
+    $("levelOverlay").hidden = true;
+    locked = false;
+    render();
+    say(STAGES[Math.min(LEVELS - 1, Math.floor(idx / PER_LEVEL))].line, 1500);
+  };
+  $("againBtn").onclick = function () { startGame(false); };
+  $("backBtn").onclick = function () {
+    $("endOverlay").hidden = true;
+    $("gamePanel").hidden = true;
+    $("startPanel").hidden = false;
+    renderStart();
+  };
+  document.addEventListener("keydown", function (e) {
+    if ($("gamePanel").hidden || locked || !$("levelOverlay").hidden || !$("endOverlay").hidden) return;
+    var map = { "1": 0, "2": 1, "3": 2, "4": 3, "a": 0, "b": 1, "c": 2, "d": 3 };
+    var key = e.key.toLowerCase();
+    if (map[key] !== undefined) {
+      var btns = $("options").children;
+      var i = map[key];
+      if (btns[i]) btns[i].click();
+    }
+  });
+
+  renderGrades();
+  renderStart();
+</script>
+</body>
+</html>
