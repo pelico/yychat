@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>成语毛毛虫</title>
+<style>
+  :root { --card:#fff; --ink:#23304a; --muted:#6b7893; --green:#3fae6b; --orange:#ef8b3c; --gold:#f4b942; --red:#e26060; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; margin:0; }
+  body {
+    background: radial-gradient(circle at 12% 0%,#e7f6e0 0%,#f3fbff 55%,#eef5ff 100%);
+    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh; padding:12px; display:flex; flex-direction:column; align-items:center;
+  }
+  .app { width:min(100%,680px); }
+  .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; padding:0 4px; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:19px; font-weight:900; color:#3f9c57; }
+  .brand svg { width:30px; height:30px; }
+  .chip { background:#fff; color:#7a88a3; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; box-shadow:0 3px 10px rgba(70,100,160,.08); }
+  .card { background:var(--card); border-radius:22px; box-shadow:0 10px 30px rgba(60,100,160,.10); padding:18px; }
+
+  .hero { text-align:center; padding:4px 0; }
+  .hero-logo { width:96px; height:96px; margin:0 auto 8px; }
+  .hero-logo svg { width:96px; height:96px; }
+  h1 { font-size:26px; margin:0 0 6px; color:#3f9c57; letter-spacing:1px; }
+  .subtitle { color:var(--muted); font-size:14px; line-height:1.7; margin:0 0 14px; }
+  .section-title { font-size:13px; color:var(--muted); font-weight:800; margin:14px 0 8px; text-align:left; }
+  .mode-row { display:flex; gap:10px; }
+  .mode-btn { flex:1; border:2px solid #e6ecf8; background:#f8faff; border-radius:16px; padding:12px 10px; cursor:pointer; text-align:center; transition:transform .15s ease; }
+  .mode-btn:active { transform:scale(.97); }
+  .mode-btn.on { border-color:#5cb87a; background:#eafff1; }
+  .mode-btn .mt { font-size:15px; font-weight:900; color:#3f9c57; }
+  .mode-btn .md { font-size:11px; color:#7a88a3; margin-top:4px; line-height:1.4; }
+  .mode-btn.on .md { color:#3f9c57; }
+  .start-row { display:flex; gap:8px; margin-top:14px; }
+  .small-btn { flex:1; border:2px solid #e6ecf8; background:#f8faff; border-radius:14px; padding:10px 0; font-size:14px; font-weight:800; color:#6b7893; cursor:pointer; }
+  .btn { width:100%; border:none; border-radius:16px; padding:14px; font-size:17px; font-weight:900; color:#fff; background:linear-gradient(180deg,#6ec98a,#3fae6b); box-shadow:0 5px 0 #2c8a53; cursor:pointer; margin-top:14px; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #2c8a53; }
+  .btn.ghost { background:#f2f6ff; color:#7b89a3; box-shadow:0 4px 0 #dfe6f3; font-size:14px; margin-top:8px; }
+
+  .hud { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:10px; }
+  .hud-item { background:#f5f9ff; border-radius:13px; padding:7px 5px; text-align:center; }
+  .hud-item span { display:block; font-size:10px; color:var(--muted); font-weight:700; }
+  .hud-item b { display:block; font-size:16px; color:#3f9c57; margin-top:2px; }
+
+  .worm-area { position:relative; border-radius:18px; overflow:hidden; border:3px solid #fff; box-shadow:0 8px 20px rgba(60,100,160,.12); background:linear-gradient(180deg,#eaf8ff 0%,#f4fbe9 100%); }
+  .worm-area svg { display:block; width:100%; height:auto; }
+  .worm-seg { cursor:default; }
+  .worm-seg circle.body { stroke:#fff; stroke-width:2.5; }
+  .worm-seg text.ch { font-weight:900; text-anchor:middle; dominant-baseline:central; }
+  .worm-seg text.word { font-size:10px; font-weight:700; fill:#5a6b83; text-anchor:middle; }
+  .worm-seg.pop { animation:segPop .5s cubic-bezier(.34,1.5,.64,1); }
+  @keyframes segPop { 0%{transform:scale(0);opacity:0} 100%{transform:scale(1);opacity:1} }
+  .empty-tip { position:absolute; inset:0; display:grid; place-items:center; color:#9aacbf; font-size:14px; font-weight:700; text-align:center; line-height:1.8; }
+
+  .current { text-align:center; margin:12px 0 4px; font-size:13px; color:var(--muted); font-weight:700; }
+  .current b { color:#3f9c57; font-size:17px; }
+  .hintline { text-align:center; font-size:12px; color:#a0aec0; margin-bottom:8px; }
+  .options { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .opt { border:2px solid #dfe7f6; background:linear-gradient(180deg,#fff,#f3f8ff); border-radius:15px; padding:12px 8px; cursor:pointer; text-align:center; transition:transform .12s ease; box-shadow:0 4px 0 #dbe4f4; }
+  .opt:active { transform:translateY(2px); box-shadow:0 2px 0 #dbe4f4; }
+  .opt .ow { font-size:18px; font-weight:900; color:#33415a; }
+  .opt .op { font-size:11px; color:#8b98b0; margin-top:3px; }
+  .opt.right { background:#e8ffef; border-color:#49b978; box-shadow:0 4px 0 #b6e4c8; }
+  .opt.shake { animation:shake .35s ease; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 50%{transform:translateX(5px)} 75%{transform:translateX(-3px)} }
+  .controls { display:flex; gap:10px; margin-top:12px; }
+  .ctrl { flex:1; border:2px solid #e6ecf8; background:#f8faff; border-radius:13px; padding:10px 0; font-size:13px; font-weight:800; color:#6b7893; cursor:pointer; }
+  .ctrl:disabled { opacity:.4; cursor:not-allowed; }
+  .feedback { text-align:center; font-weight:900; min-height:22px; margin-top:8px; color:var(--green); font-size:14px; }
+
+  .overlay { position:fixed; inset:0; background:rgba(24,38,66,.45); display:grid; place-items:center; z-index:50; padding:18px; }
+  .overlay[hidden] { display:none; }
+  .overlay-card { background:#fff; border-radius:24px; padding:24px 20px; width:min(100%,440px); text-align:center; box-shadow:0 20px 50px rgba(20,40,80,.25); max-height:90vh; overflow:auto; }
+  .overlay-card h2 { margin:6px 0; color:#3f9c57; font-size:24px; }
+  .overlay-card p { color:var(--muted); font-size:14px; line-height:1.7; margin:0 0 12px; }
+  .score-big { font-size:44px; font-weight:900; color:#f4b942; line-height:1.2; }
+  .best-path { background:#f5f9ff; border-radius:14px; padding:12px; margin:12px 0; text-align:left; font-size:13px; color:#4a5a75; line-height:1.9; }
+  .best-path b { color:#3f9c57; }
+  [hidden] { display:none !important; }
+  @media (max-width:520px) { body{padding:8px} .card{padding:14px} .hud-item b{font-size:14px} .opt .ow{font-size:16px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="#6ec98a"/><circle cx="26" cy="12" r="8" fill="#5cb87a"/><circle cx="32" cy="22" r="8" fill="#4aa86b"/><circle cx="26" cy="30" r="8" fill="#3f9c57"/><circle cx="14" cy="30" r="8" fill="#54b077"/><circle cx="8" cy="22" r="8" fill="#6ec98a"/><circle cx="12" cy="12" r="3" fill="#fff"/><circle cx="26" cy="12" r="3" fill="#fff"/></svg>
+      成语毛毛虫
+    </div>
+    <div class="chip">接得越长，毛毛虫越长</div>
+  </div>
+
+  <div class="card" id="startPanel">
+    <div class="hero">
+      <div class="hero-logo">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M10 50 q10-12 20 0 t20 0 t20 0 t20 0" fill="none" stroke="#d8eeda" stroke-width="2"/><circle cx="20" cy="52" r="13" fill="#8ed7a5"/><circle cx="40" cy="48" r="15" fill="#6ec98a"/><circle cx="61" cy="50" r="16" fill="#54b077"/><circle cx="80" cy="48" r="14" fill="#3f9c57"/><circle cx="36" cy="44" r="3" fill="#fff"/><circle cx="45" cy="44" r="3" fill="#fff"/><circle cx="57" cy="46" r="3.2" fill="#fff"/><circle cx="66" cy="46" r="3.2" fill="#fff"/><circle cx="77" cy="44" r="3" fill="#fff"/><path d="M35 53 q4 4 8 0 M56 55 q4 4 8 0" stroke="#2c8a53" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+      </div>
+      <h1>成语毛毛虫</h1>
+      <p class="subtitle">选一个字开头，接上正确的成语，<br>毛毛虫就会越长越长。看看你能养多长！</p>
+    </div>
+
+    <div class="section-title">接龙规则</div>
+    <div class="mode-row">
+      <div class="mode-btn on" id="modeSound" onclick="setMode('sound')">
+        <div class="mt">同音接龙</div>
+        <div class="md">读音相同即可，轻松好玩<br>推荐小朋友使用</div>
+      </div>
+      <div class="mode-btn" id="modeChar" onclick="setMode('char')">
+        <div class="mt">同字接龙</div>
+        <div class="md">必须是同一个字，难度高<br>高手挑战模式</div>
+      </div>
+    </div>
+
+    <div class="section-title">起始字（点一个开始）</div>
+    <div class="start-row" id="startRow"></div>
+
+    <button class="btn" id="startBtn" disabled>先选一个起始字</button>
+    <div class="start-meta" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:12px">
+      <span id="bankInfo"></span>
+      <span id="bestInfo"></span>
+    </div>
+  </div>
+
+  <div class="card" id="gamePanel" hidden>
+    <div class="hud">
+      <div class="hud-item"><span>毛毛虫</span><b id="hudLen">0 节</b></div>
+      <div class="hud-item"><span>撤销机会</span><b id="hudUndo">2 次</b></div>
+      <div class="hud-item"><span>最长纪录</span><b id="hudBest">0 节</b></div>
+      <div class="hud-item"><span>模式</span><b id="hudMode">同音</b></div>
+    </div>
+
+    <div class="worm-area">
+      <svg id="wormSvg" viewBox="0 0 600 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <g id="decoLayer"></g>
+        <path id="wormPath" fill="none" stroke="#bfe6c4" stroke-width="3" stroke-dasharray="4 6"/>
+        <g id="wormGroup"></g>
+      </svg>
+      <div class="empty-tip" id="emptyTip">还没有毛毛虫，<br>选一个起始字开始吧！</div>
+    </div>
+
+    <div class="current" id="currentLine">当前：<b>—</b></div>
+    <div class="hintline" id="hintLine"></div>
+    <div class="options" id="options"></div>
+    <div class="controls">
+      <button class="ctrl" id="undoBtn">撤销一步（剩 2 次）</button>
+      <button class="ctrl" id="quitBtn">重新开始</button>
+    </div>
+    <div class="feedback" id="feedback"></div>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay" hidden>
+  <div class="overlay-card">
+    <h2 id="endTitle">毛毛虫结算</h2>
+    <div class="score-big" id="endScore">0 节</div>
+    <p id="endText"></p>
+    <div class="best-path" id="bestPath"></div>
+    <button class="btn" id="againBtn">再养一只</button>
+    <button class="btn ghost" id="backBtn">换个起始字</button>
+  </div>
+</div>
+
+<script>
+var GRAPH = [{"w":"一望无际","f":"一","l":"际","fp":"yi","lp":"ji","i":"星"},{"w":"大惊小怪","f":"大","l":"怪","fp":"da","lp":"guai","i":"星"},{"w":"画蛇添足","f":"画","l":"足","fp":"hua","lp":"zu","i":"画"},{"w":"守株待兔","f":"守","l":"兔","fp":"shou","lp":"tu","i":"兔"},{"w":"亡羊补牢","f":"亡","l":"牢","fp":"wang","lp":"lao","i":"羊"},{"w":"井底之蛙","f":"井","l":"蛙","fp":"jing","lp":"wa","i":"蛙"},{"w":"狐假虎威","f":"狐","l":"威","fp":"hu","lp":"wei","i":"狐"},{"w":"对牛弹琴","f":"对","l":"琴","fp":"dui","lp":"qin","i":"牛"},{"w":"掩耳盗铃","f":"掩","l":"铃","fp":"yan","lp":"ling","i":"耳"},{"w":"刻舟求剑","f":"刻","l":"剑","fp":"ke","lp":"jian","i":"船"},{"w":"坐井观天","f":"坐","l":"天","fp":"zuo","lp":"tian","i":"星"},{"w":"拔苗助长","f":"拔","l":"长","fp":"ba","lp":"chang","i":"星"},{"w":"自相矛盾","f":"自","l":"盾","fp":"zi","lp":"dun","i":"星"},{"w":"滥竽充数","f":"滥","l":"数","fp":"lan","lp":"shu","i":"星"},{"w":"马到成功","f":"马","l":"功","fp":"ma","lp":"gong","i":"马"},{"w":"一清二白","f":"一","l":"白","fp":"yi","lp":"bai","i":"白"},{"w":"九牛一毛","f":"九","l":"毛","fp":"jiu","lp":"mao","i":"牛"},{"w":"打草惊蛇","f":"打","l":"蛇","fp":"da","lp":"she","i":"草"},{"w":"瞻前顾后","f":"瞻","l":"后","fp":"zhan","lp":"hou","i":"星"},{"w":"一心一意","f":"一","l":"意","fp":"yi","lp":"yi","i":"心"},{"w":"七上八下","f":"七","l":"下","fp":"qi","lp":"xia","i":"星"},{"w":"四面八方","f":"四","l":"方","fp":"si","lp":"fang","i":"星"},{"w":"五光十色","f":"五","l":"色","fp":"wu","lp":"se","i":"光"},{"w":"五颜六色","f":"五","l":"色","fp":"wu","lp":"se","i":"星"},{"w":"七零八落","f":"七","l":"落","fp":"qi","lp":"luo","i":"星"},{"w":"十全十美","f":"十","l":"美","fp":"shi","lp":"mei","i":"星"},{"w":"百发百中","f":"百","l":"中","fp":"bai","lp":"zhong","i":"星"},{"w":"百战百胜","f":"百","l":"胜","fp":"bai","lp":"sheng","i":"星"},{"w":"千山万水","f":"千","l":"水","fp":"qian","lp":"shui","i":"山"},{"w":"万众一心","f":"万","l":"心","fp":"wan","lp":"xin","i":"心"},{"w":"一马当先","f":"一","l":"先","fp":"yi","lp":"xian","i":"马"},{"w":"生龙活虎","f":"生","l":"虎","fp":"sheng","lp":"hu","i":"龙"},{"w":"水到渠成","f":"水","l":"成","fp":"shui","lp":"cheng","i":"水"},{"w":"三心二意","f":"三","l":"意","fp":"san","lp":"yi","i":"心"},{"w":"两全其美","f":"两","l":"美","fp":"liang","lp":"mei","i":"星"},{"w":"一举两得","f":"一","l":"得","fp":"yi","lp":"de","i":"星"},{"w":"大同小异","f":"大","l":"异","fp":"da","lp":"yi","i":"星"},{"w":"前因后果","f":"前","l":"果","fp":"qian","lp":"guo","i":"星"},{"w":"左顾右盼","f":"左","l":"盼","fp":"zuo","lp":"pan","i":"星"},{"w":"东张西望","f":"东","l":"望","fp":"dong","lp":"wang","i":"星"},{"w":"欢天喜地","f":"欢","l":"地","fp":"huan","lp":"di","i":"星"},{"w":"自言自语","f":"自","l":"语","fp":"zi","lp":"yu","i":"星"},{"w":"无影无踪","f":"无","l":"踪","fp":"wu","lp":"zong","i":"星"},{"w":"有始有终","f":"有","l":"终","fp":"you","lp":"zhong","i":"星"},{"w":"一五一十","f":"一","l":"十","fp":"yi","lp":"shi","i":"星"},{"w":"不知不觉","f":"不","l":"觉","fp":"bu","lp":"jue","i":"星"},{"w":"自由自在","f":"自","l":"在","fp":"zi","lp":"zai","i":"星"},{"w":"多才多艺","f":"多","l":"艺","fp":"duo","lp":"yi","i":"星"},{"w":"四面楚歌","f":"四","l":"歌","fp":"si","lp":"ge","i":"星"},{"w":"三番五次","f":"三","l":"次","fp":"san","lp":"ci","i":"星"},{"w":"取长补短","f":"取","l":"短","fp":"qu","lp":"duan","i":"星"},{"w":"一干二净","f":"一","l":"净","fp":"yi","lp":"jing","i":"星"},{"w":"一举一动","f":"一","l":"动","fp":"yi","lp":"dong","i":"星"},{"w":"一言为定","f":"一","l":"定","fp":"yi","lp":"ding","i":"星"},{"w":"一目了然","f":"一","l":"然","fp":"yi","lp":"ran","i":"目"},{"w":"一路顺风","f":"一","l":"风","fp":"yi","lp":"feng","i":"风"},{"w":"一帆风顺","f":"一","l":"顺","fp":"yi","lp":"shun","i":"风"},{"w":"小心翼翼","f":"小","l":"翼","fp":"xiao","lp":"yi","i":"心"},{"w":"井井有条","f":"井","l":"条","fp":"jing","lp":"tiao","i":"星"},{"w":"五彩缤纷","f":"五","l":"纷","fp":"wu","lp":"fen","i":"星"},{"w":"春华秋实","f":"春","l":"实","fp":"chun","lp":"shi","i":"春"},{"w":"秋高气爽","f":"秋","l":"爽","fp":"qiu","lp":"shuang","i":"秋"},{"w":"天高云淡","f":"天","l":"淡","fp":"tian","lp":"dan","i":"云"},{"w":"川流不息","f":"川","l":"息","fp":"chuan","lp":"xi","i":"星"},{"w":"引人注目","f":"引","l":"目","fp":"yin","lp":"mu","i":"目"},{"w":"兴高采烈","f":"兴","l":"烈","fp":"xing","lp":"lie","i":"星"},{"w":"多多益善","f":"多","l":"善","fp":"duo","lp":"shan","i":"星"},{"w":"小巧玲珑","f":"小","l":"珑","fp":"xiao","lp":"long","i":"星"},{"w":"目不转睛","f":"目","l":"睛","fp":"mu","lp":"jing","i":"目"},{"w":"眉开眼笑","f":"眉","l":"笑","fp":"mei","lp":"xiao","i":"眉"},{"w":"风和日丽","f":"风","l":"丽","fp":"feng","lp":"li","i":"风"},{"w":"绚丽多彩","f":"绚","l":"彩","fp":"xuan","lp":"cai","i":"星"},{"w":"锦上添花","f":"锦","l":"花","fp":"jin","lp":"hua","i":"花"},{"w":"雪中送炭","f":"雪","l":"炭","fp":"xue","lp":"tan","i":"雪"},{"w":"兴致勃勃","f":"兴","l":"勃","fp":"xing","lp":"bo","i":"星"},{"w":"鸟语花香","f":"鸟","l":"香","fp":"niao","lp":"xiang","i":"鸟"},{"w":"万紫千红","f":"万","l":"红","fp":"wan","lp":"hong","i":"红"},{"w":"春暖花开","f":"春","l":"开","fp":"chun","lp":"kai","i":"春"},{"w":"春色满园","f":"春","l":"园","fp":"chun","lp":"yuan","i":"春"},{"w":"百鸟争鸣","f":"百","l":"鸣","fp":"bai","lp":"ming","i":"鸟"},{"w":"晴空万里","f":"晴","l":"里","fp":"qing","lp":"li","i":"星"},{"w":"万里无云","f":"万","l":"云","fp":"wan","lp":"yun","i":"云"},{"w":"鹅毛大雪","f":"鹅","l":"雪","fp":"e","lp":"xue","i":"雪"},{"w":"烈日炎炎","f":"烈","l":"炎","fp":"lie","lp":"yan","i":"日"},{"w":"骄阳似火","f":"骄","l":"火","fp":"jiao","lp":"huo","i":"火"},{"w":"如花似锦","f":"如","l":"锦","fp":"ru","lp":"jin","i":"花"},{"w":"青山绿水","f":"青","l":"水","fp":"qing","lp":"shui","i":"青"},{"w":"金光闪闪","f":"金","l":"闪","fp":"jin","lp":"shan","i":"金"},{"w":"光芒万丈","f":"光","l":"丈","fp":"guang","lp":"zhang","i":"光"},{"w":"万里挑一","f":"万","l":"一","fp":"wan","lp":"yi","i":"星"},{"w":"绝无仅有","f":"绝","l":"有","fp":"jue","lp":"you","i":"星"},{"w":"众所周知","f":"众","l":"知","fp":"zhong","lp":"zhi","i":"星"},{"w":"异口同声","f":"异","l":"声","fp":"yi","lp":"sheng","i":"口"},{"w":"七手八脚","f":"七","l":"脚","fp":"qi","lp":"jiao","i":"手"},{"w":"七嘴八舌","f":"七","l":"舌","fp":"qi","lp":"she","i":"星"},{"w":"六神无主","f":"六","l":"主","fp":"liu","lp":"zhu","i":"星"},{"w":"八仙过海","f":"八","l":"海","fp":"ba","lp":"hai","i":"海"},{"w":"两面三刀","f":"两","l":"刀","fp":"liang","lp":"dao","i":"星"},{"w":"三头六臂","f":"三","l":"臂","fp":"san","lp":"bi","i":"头"},{"w":"鼠目寸光","f":"鼠","l":"光","fp":"shu","lp":"guang","i":"鼠"},{"w":"一马平川","f":"一","l":"川","fp":"yi","lp":"chuan","i":"马"},{"w":"一鼓作气","f":"一","l":"气","fp":"yi","lp":"qi","i":"鼓"},{"w":"一鸣惊人","f":"一","l":"人","fp":"yi","lp":"ren","i":"星"},{"w":"三长两短","f":"三","l":"短","fp":"san","lp":"duan","i":"星"},{"w":"五湖四海","f":"五","l":"海","fp":"wu","lp":"hai","i":"海"},{"w":"四海为家","f":"四","l":"家","fp":"si","lp":"jia","i":"海"},{"w":"人山人海","f":"人","l":"海","fp":"ren","lp":"hai","i":"山"},{"w":"车水马龙","f":"车","l":"龙","fp":"che","lp":"long","i":"水"},{"w":"张灯结彩","f":"张","l":"彩","fp":"zhang","lp":"cai","i":"灯"},{"w":"百花齐放","f":"百","l":"放","fp":"bai","lp":"fang","i":"花"},{"w":"争奇斗艳","f":"争","l":"艳","fp":"zheng","lp":"yan","i":"星"},{"w":"生机勃勃","f":"生","l":"勃","fp":"sheng","lp":"bo","i":"星"},{"w":"逆水行舟","f":"逆","l":"舟","fp":"ni","lp":"zhou","i":"水"},{"w":"顺手牵羊","f":"顺","l":"羊","fp":"shun","lp":"yang","i":"手"},{"w":"落花流水","f":"落","l":"水","fp":"luo","lp":"shui","i":"花"},{"w":"闻鸡起舞","f":"闻","l":"舞","fp":"wen","lp":"wu","i":"鸡"},{"w":"胸有成竹","f":"胸","l":"竹","fp":"xiong","lp":"zhu","i":"星"},{"w":"熟能生巧","f":"熟","l":"巧","fp":"shu","lp":"qiao","i":"星"},{"w":"循序渐进","f":"循","l":"进","fp":"xun","lp":"jin","i":"星"},{"w":"温故而知新","f":"温","l":"新","fp":"wen","lp":"xin","i":"星"},{"w":"学而不厌","f":"学","l":"厌","fp":"xue","lp":"yan","i":"星"},{"w":"不耻下问","f":"不","l":"问","fp":"bu","lp":"wen","i":"星"},{"w":"举一反三","f":"举","l":"三","fp":"ju","lp":"san","i":"星"},{"w":"专心致志","f":"专","l":"志","fp":"zhuan","lp":"zhi","i":"心"},{"w":"聚精会神","f":"聚","l":"神","fp":"ju","lp":"shen","i":"星"},{"w":"全神贯注","f":"全","l":"注","fp":"quan","lp":"zhu","i":"星"},{"w":"兴味盎然","f":"兴","l":"然","fp":"xing","lp":"ran","i":"星"},{"w":"不约而同","f":"不","l":"同","fp":"bu","lp":"tong","i":"星"},{"w":"难以忘怀","f":"难","l":"怀","fp":"nan","lp":"huai","i":"星"},{"w":"恍然大悟","f":"恍","l":"悟","fp":"huang","lp":"wu","i":"星"},{"w":"肃然起敬","f":"肃","l":"敬","fp":"su","lp":"jing","i":"星"},{"w":"情不自禁","f":"情","l":"禁","fp":"qing","lp":"jin","i":"星"},{"w":"应接不暇","f":"应","l":"暇","fp":"ying","lp":"xia","i":"星"},{"w":"置之不理","f":"置","l":"理","fp":"zhi","lp":"li","i":"星"},{"w":"废寝忘食","f":"废","l":"食","fp":"fei","lp":"shi","i":"星"},{"w":"夜以继日","f":"夜","l":"日","fp":"ye","lp":"ri","i":"日"},{"w":"手不释卷","f":"手","l":"卷","fp":"shou","lp":"juan","i":"手"},{"w":"博览群书","f":"博","l":"书","fp":"bo","lp":"shu","i":"书"},{"w":"学富五车","f":"学","l":"车","fp":"xue","lp":"che","i":"星"},{"w":"冥思苦想","f":"冥","l":"想","fp":"ming","lp":"xiang","i":"星"},{"w":"斩钉截铁","f":"斩","l":"铁","fp":"zhan","lp":"tie","i":"星"},{"w":"自强不息","f":"自","l":"息","fp":"zi","lp":"xi","i":"星"},{"w":"奋发图强","f":"奋","l":"强","fp":"fen","lp":"qiang","i":"星"},{"w":"众志成城","f":"众","l":"城","fp":"zhong","lp":"cheng","i":"星"},{"w":"齐心协力","f":"齐","l":"力","fp":"qi","lp":"li","i":"心"},{"w":"纷至沓来","f":"纷","l":"来","fp":"fen","lp":"lai","i":"星"},{"w":"赤手空拳","f":"赤","l":"拳","fp":"chi","lp":"quan","i":"手"},{"w":"触类旁通","f":"触","l":"通","fp":"chu","lp":"tong","i":"星"},{"w":"鸦雀无声","f":"鸦","l":"声","fp":"ya","lp":"sheng","i":"鸦"},{"w":"悄无声息","f":"悄","l":"息","fp":"qiao","lp":"xi","i":"星"},{"w":"若有所思","f":"若","l":"思","fp":"ruo","lp":"si","i":"星"},{"w":"疑惑不解","f":"疑","l":"解","fp":"yi","lp":"jie","i":"星"},{"w":"勃然大怒","f":"勃","l":"怒","fp":"bo","lp":"nu","i":"星"},{"w":"垂头丧气","f":"垂","l":"气","fp":"chui","lp":"qi","i":"头"},{"w":"神采飞扬","f":"神","l":"扬","fp":"shen","lp":"yang","i":"星"},{"w":"谈笑风生","f":"谈","l":"生","fp":"tan","lp":"sheng","i":"风"},{"w":"名不虚传","f":"名","l":"传","fp":"ming","lp":"chuan","i":"星"},{"w":"不甘示弱","f":"不","l":"弱","fp":"bu","lp":"ruo","i":"星"},{"w":"不相上下","f":"不","l":"下","fp":"bu","lp":"xia","i":"星"},{"w":"不慌不忙","f":"不","l":"忙","fp":"bu","lp":"mang","i":"星"},{"w":"坚定不移","f":"坚","l":"移","fp":"jian","lp":"yi","i":"星"},{"w":"日积月累","f":"日","l":"累","fp":"ri","lp":"lei","i":"日"},{"w":"积少成多","f":"积","l":"多","fp":"ji","lp":"duo","i":"星"},{"w":"学无止境","f":"学","l":"境","fp":"xue","lp":"jing","i":"星"},{"w":"苦尽甘来","f":"苦","l":"来","fp":"ku","lp":"lai","i":"星"},{"w":"苦口婆心","f":"苦","l":"心","fp":"ku","lp":"xin","i":"口"},{"w":"语重心长","f":"语","l":"长","fp":"yu","lp":"chang","i":"心"},{"w":"意味深长","f":"意","l":"长","fp":"yi","lp":"chang","i":"星"},{"w":"目不暇接","f":"目","l":"接","fp":"mu","lp":"jie","i":"目"},{"w":"返老还童","f":"返","l":"童","fp":"fan","lp":"tong","i":"星"},{"w":"学有所成","f":"学","l":"成","fp":"xue","lp":"cheng","i":"星"},{"w":"学海无涯","f":"学","l":"涯","fp":"xue","lp":"ya","i":"海"},{"w":"杯弓蛇影","f":"杯","l":"影","fp":"bei","lp":"ying","i":"弓"},{"w":"半途而废","f":"半","l":"废","fp":"ban","lp":"fei","i":"星"},{"w":"完璧归赵","f":"完","l":"赵","fp":"wan","lp":"zhao","i":"星"},{"w":"负荆请罪","f":"负","l":"罪","fp":"fu","lp":"zui","i":"星"},{"w":"卧薪尝胆","f":"卧","l":"胆","fp":"wo","lp":"dan","i":"星"},{"w":"纸上谈兵","f":"纸","l":"兵","fp":"zhi","lp":"bing","i":"星"},{"w":"草木皆兵","f":"草","l":"兵","fp":"cao","lp":"bing","i":"草"},{"w":"围魏救赵","f":"围","l":"赵","fp":"wei","lp":"zhao","i":"星"},{"w":"退避三舍","f":"退","l":"舍","fp":"tui","lp":"she","i":"星"},{"w":"画龙点睛","f":"画","l":"睛","fp":"hua","lp":"jing","i":"画"},{"w":"一丝不苟","f":"一","l":"苟","fp":"yi","lp":"gou","i":"星"},{"w":"锲而不舍","f":"锲","l":"舍","fp":"qie","lp":"she","i":"星"},{"w":"坚持不懈","f":"坚","l":"懈","fp":"jian","lp":"xie","i":"星"},{"w":"实事求是","f":"实","l":"是","fp":"shi","lp":"shi","i":"星"},{"w":"精益求精","f":"精","l":"精","fp":"jing","lp":"jing","i":"星"},{"w":"别具匠心","f":"别","l":"心","fp":"bie","lp":"xin","i":"心"},{"w":"络绎不绝","f":"络","l":"绝","fp":"luo","lp":"jue","i":"星"},{"w":"突如其来","f":"突","l":"来","fp":"tu","lp":"lai","i":"星"},{"w":"不知所措","f":"不","l":"措","fp":"bu","lp":"cuo","i":"星"},{"w":"三顾茅庐","f":"三","l":"庐","fp":"san","lp":"lu","i":"星"},{"w":"草船借箭","f":"草","l":"箭","fp":"cao","lp":"jian","i":"草"},{"w":"班门弄斧","f":"班","l":"斧","fp":"ban","lp":"fu","i":"门"},{"w":"赤胆忠心","f":"赤","l":"心","fp":"chi","lp":"xin","i":"心"},{"w":"大义凛然","f":"大","l":"然","fp":"da","lp":"ran","i":"星"},{"w":"视死如归","f":"视","l":"归","fp":"shi","lp":"gui","i":"星"},{"w":"首屈一指","f":"首","l":"指","fp":"shou","lp":"zhi","i":"星"},{"w":"史无前例","f":"史","l":"例","fp":"shi","lp":"li","i":"星"},{"w":"集思广益","f":"集","l":"益","fp":"ji","lp":"yi","i":"星"},{"w":"奇思妙想","f":"奇","l":"想","fp":"qi","lp":"xiang","i":"星"},{"w":"别开生面","f":"别","l":"面","fp":"bie","lp":"mian","i":"星"},{"w":"别具一格","f":"别","l":"格","fp":"bie","lp":"ge","i":"星"},{"w":"别出心裁","f":"别","l":"裁","fp":"bie","lp":"cai","i":"心"},{"w":"截然不同","f":"截","l":"同","fp":"jie","lp":"tong","i":"星"},{"w":"井然有序","f":"井","l":"序","fp":"jing","lp":"xu","i":"星"},{"w":"怡然自得","f":"怡","l":"得","fp":"yi","lp":"de","i":"星"},{"w":"目瞪口呆","f":"目","l":"呆","fp":"mu","lp":"dai","i":"目"},{"w":"眉飞色舞","f":"眉","l":"舞","fp":"mei","lp":"wu","i":"眉"},{"w":"手舞足蹈","f":"手","l":"蹈","fp":"shou","lp":"dao","i":"手"},{"w":"张冠李戴","f":"张","l":"戴","fp":"zhang","lp":"dai","i":"星"},{"w":"惊天动地","f":"惊","l":"地","fp":"jing","lp":"di","i":"星"},{"w":"铺天盖地","f":"铺","l":"地","fp":"pu","lp":"di","i":"星"},{"w":"水落石出","f":"水","l":"出","fp":"shui","lp":"chu","i":"水"},{"w":"一清二楚","f":"一","l":"楚","fp":"yi","lp":"chu","i":"星"},{"w":"蒸蒸日上","f":"蒸","l":"上","fp":"zheng","lp":"shang","i":"日"},{"w":"欣欣向荣","f":"欣","l":"荣","fp":"xin","lp":"rong","i":"星"},{"w":"生生不息","f":"生","l":"息","fp":"sheng","lp":"xi","i":"星"},{"w":"不紧不慢","f":"不","l":"慢","fp":"bu","lp":"man","i":"星"},{"w":"有理有据","f":"有","l":"据","fp":"you","lp":"ju","i":"星"},{"w":"有声有色","f":"有","l":"色","fp":"you","lp":"se","i":"星"},{"w":"大获全胜","f":"大","l":"胜","fp":"da","lp":"sheng","i":"星"},{"w":"旗开得胜","f":"旗","l":"胜","fp":"qi","lp":"sheng","i":"星"},{"w":"身不由己","f":"身","l":"己","fp":"shen","lp":"ji","i":"星"},{"w":"临危不惧","f":"临","l":"惧","fp":"lin","lp":"ju","i":"星"},{"w":"中流砥柱","f":"中","l":"柱","fp":"zhong","lp":"zhu","i":"星"},{"w":"栋梁之才","f":"栋","l":"才","fp":"dong","lp":"cai","i":"星"},{"w":"庞然大物","f":"庞","l":"物","fp":"pang","lp":"wu","i":"星"},{"w":"因小失大","f":"因","l":"大","fp":"yin","lp":"da","i":"星"},{"w":"远近闻名","f":"远","l":"名","fp":"yuan","lp":"ming","i":"星"},{"w":"居高临下","f":"居","l":"下","fp":"ju","lp":"xia","i":"星"},{"w":"高山仰止","f":"高","l":"止","fp":"gao","lp":"zhi","i":"山"},{"w":"德高望重","f":"德","l":"重","fp":"de","lp":"zhong","i":"星"},{"w":"虚怀若谷","f":"虚","l":"谷","fp":"xu","lp":"gu","i":"星"},{"w":"海纳百川","f":"海","l":"川","fp":"hai","lp":"chuan","i":"海"},{"w":"厚德载物","f":"厚","l":"物","fp":"hou","lp":"wu","i":"星"},{"w":"鞠躬尽瘁","f":"鞠","l":"瘁","fp":"ju","lp":"cui","i":"星"},{"w":"死而后已","f":"死","l":"已","fp":"si","lp":"yi","i":"星"},{"w":"运筹帷幄","f":"运","l":"幄","fp":"yun","lp":"wo","i":"星"},{"w":"先忧后乐","f":"先","l":"乐","fp":"xian","lp":"le","i":"星"},{"w":"宁死不屈","f":"宁","l":"屈","fp":"ning","lp":"qu","i":"星"},{"w":"威武不屈","f":"威","l":"屈","fp":"wei","lp":"qu","i":"星"},{"w":"淡泊明志","f":"淡","l":"志","fp":"dan","lp":"zhi","i":"明"},{"w":"宁静致远","f":"宁","l":"远","fp":"ning","lp":"yuan","i":"星"},{"w":"舍生取义","f":"舍","l":"义","fp":"she","lp":"yi","i":"星"},{"w":"见义勇为","f":"见","l":"为","fp":"jian","lp":"wei","i":"星"},{"w":"出淤泥而不染","f":"出","l":"染","fp":"chu","lp":"ran","i":"星"},{"w":"濯清涟而不妖","f":"濯","l":"妖","fp":"zhuo","lp":"yao","i":"星"},{"w":"中通外直","f":"中","l":"直","fp":"zhong","lp":"zhi","i":"星"},{"w":"不蔓不枝","f":"不","l":"枝","fp":"bu","lp":"zhi","i":"星"},{"w":"香远益清","f":"香","l":"清","fp":"xiang","lp":"qing","i":"星"},{"w":"诲人不倦","f":"诲","l":"倦","fp":"hui","lp":"juan","i":"星"},{"w":"择善而从","f":"择","l":"从","fp":"ze","lp":"cong","i":"星"},{"w":"从善如流","f":"从","l":"流","fp":"cong","lp":"liu","i":"星"},{"w":"见贤思齐","f":"见","l":"齐","fp":"jian","lp":"qi","i":"星"},{"w":"三省吾身","f":"三","l":"身","fp":"san","lp":"shen","i":"星"},{"w":"言而有信","f":"言","l":"信","fp":"yan","lp":"xin","i":"星"},{"w":"一诺千金","f":"一","l":"金","fp":"yi","lp":"jin","i":"金"},{"w":"一言九鼎","f":"一","l":"鼎","fp":"yi","lp":"ding","i":"星"},{"w":"光明磊落","f":"光","l":"落","fp":"guang","lp":"luo","i":"光"},{"w":"堂堂正正","f":"堂","l":"正","fp":"tang","lp":"zheng","i":"星"},{"w":"大公无私","f":"大","l":"私","fp":"da","lp":"si","i":"星"},{"w":"公而忘私","f":"公","l":"私","fp":"gong","lp":"si","i":"星"},{"w":"克己奉公","f":"克","l":"公","fp":"ke","lp":"gong","i":"星"},{"w":"呕心沥血","f":"呕","l":"血","fp":"ou","lp":"xue","i":"心"},{"w":"任劳任怨","f":"任","l":"怨","fp":"ren","lp":"yuan","i":"星"},{"w":"任重道远","f":"任","l":"远","fp":"ren","lp":"yuan","i":"星"},{"w":"厚积薄发","f":"厚","l":"发","fp":"hou","lp":"fa","i":"星"},{"w":"博古通今","f":"博","l":"今","fp":"bo","lp":"jin","i":"星"},{"w":"学贯中西","f":"学","l":"西","fp":"xue","lp":"xi","i":"星"},{"w":"才华横溢","f":"才","l":"溢","fp":"cai","lp":"yi","i":"星"},{"w":"出类拔萃","f":"出","l":"萃","fp":"chu","lp":"cui","i":"星"},{"w":"卓尔不群","f":"卓","l":"群","fp":"zhuo","lp":"qun","i":"星"},{"w":"鹤立鸡群","f":"鹤","l":"群","fp":"he","lp":"qun","i":"鹤"},{"w":"独占鳌头","f":"独","l":"头","fp":"du","lp":"tou","i":"头"},{"w":"名列前茅","f":"名","l":"茅","fp":"ming","lp":"mao","i":"星"},{"w":"后来居上","f":"后","l":"上","fp":"hou","lp":"shang","i":"星"},{"w":"青出于蓝","f":"青","l":"蓝","fp":"qing","lp":"lan","i":"青"},{"w":"青梅竹马","f":"青","l":"马","fp":"qing","lp":"ma","i":"青"},{"w":"两小无猜","f":"两","l":"猜","fp":"liang","lp":"cai","i":"星"},{"w":"志同道合","f":"志","l":"合","fp":"zhi","lp":"he","i":"星"},{"w":"情同手足","f":"情","l":"足","fp":"qing","lp":"zu","i":"手"},{"w":"肝胆相照","f":"肝","l":"照","fp":"gan","lp":"zhao","i":"星"},{"w":"推心置腹","f":"推","l":"腹","fp":"tui","lp":"fu","i":"心"},{"w":"标新立异","f":"标","l":"异","fp":"biao","lp":"yi","i":"星"},{"w":"苦思冥想","f":"苦","l":"想","fp":"ku","lp":"xiang","i":"星"},{"w":"持之以恒","f":"持","l":"恒","fp":"chi","lp":"heng","i":"星"},{"w":"教学相长","f":"教","l":"长","fp":"jiao","lp":"chang","i":"星"},{"w":"尊师重道","f":"尊","l":"道","fp":"zun","lp":"dao","i":"星"},{"w":"业精于勤","f":"业","l":"勤","fp":"ye","lp":"qin","i":"星"},{"w":"大相径庭","f":"大","l":"庭","fp":"da","lp":"ting","i":"星"}];
+var BEST_KEY = 'idiom-worm-best-v1';
+var STORAGE_KEY = 'idiom-worm-starts-v1';
+
+var mode = 'sound';
+var startChar = null;
+var chain = [];
+var used = {};
+var undoLeft = 2;
+var locked = false;
+var bestPathCache = {};
+
+function $(id){ return document.getElementById(id); }
+function readStore(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
+function writeStore(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function shuffle(a){ var r=a.slice(); for(var i=r.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=r[i];r[i]=r[j];r[j]=t; } return r; }
+function key(w,m){ return m+':'+w; }
+
+var byWord = {};
+GRAPH.forEach(function(it){ byWord[it.w] = it; });
+
+function neighbors(w, m) {
+  var a = byWord[w];
+  if (!a) return [];
+  return GRAPH.filter(function(b){
+    if (b.w === w) return false;
+    return m === 'char' ? (a.l === b.f) : (a.lp === b.fp);
+  });
+}
+
+// 估算从某个成语出发还能接多长（带深度上限的搜索，避免有环图死循环）
+function remaining(w, m, depth) {
+  var ck = key(w,m);
+  if (bestPathCache[ck] !== undefined && depth === 0) return bestPathCache[ck];
+  var nbs = neighbors(w,m);
+  if (!nbs.length || depth <= 0) return 1;
+  var best = 1;
+  for (var i=0;i<nbs.length;i++){
+    var v = remaining(nbs[i].w, m, depth-1);
+    if (v+1 > best) best = v+1;
+  }
+  if (depth === 0) bestPathCache[ck] = best;
+  return best;
+}
+
+// 预算所有成语的剩余链（深度 8）
+function precompute() {
+  GRAPH.forEach(function(it){ remaining(it.w, mode, 8); });
+}
+
+function getBest() {
+  var b = readStore(BEST_KEY);
+  return { sound: b.sound || 0, char: b.char || 0 };
+}
+function saveBest(len) {
+  var b = getBest();
+  if (len > b[mode]) { b[mode] = len; writeStore(BEST_KEY,b); }
+}
+
+// 选起始字：从有长链的成语首字里挑
+function pickStartChars() {
+  var pool = {};
+  GRAPH.forEach(function(it){
+    var r = remaining(it.w, mode, 8);
+    var n = neighbors(it.w, mode).length;
+    // 起始成语自身要至少有 2 个候选，避免一开局就被逼到唯一选择
+    if (r >= (mode === 'sound' ? 6 : 3) && n >= 2) {
+      if (!pool[it.f] || r > pool[it.f]) pool[it.f] = r;
+    }
+  });
+  var chars = Object.keys(pool).sort(function(a,b){ return pool[b]-pool[a]; });
+  var top = chars.slice(0, Math.min(16, chars.length));
+  return shuffle(top).slice(0,4);
+}
+
+function setMode(m) {
+  mode = m;
+  $('modeSound').className = 'mode-btn' + (m==='sound' ? ' on' : '');
+  $('modeChar').className = 'mode-btn' + (m==='char' ? ' on' : '');
+  bestPathCache = {};
+  precompute();
+  renderStartChars();
+  $('bankInfo').textContent = '成语库 ' + GRAPH.length + ' 条';
+  $('bestInfo').textContent = '最长纪录：同音 ' + getBest().sound + ' / 同字 ' + getBest().char + ' 节';
+}
+
+function renderStartChars() {
+  var chars = pickStartChars();
+  var row = $('startRow');
+  row.innerHTML = '';
+  startChar = null;
+  $('startBtn').disabled = true;
+  $('startBtn').textContent = '先选一个起始字';
+  chars.forEach(function(ch){
+    var b = document.createElement('button');
+    b.className = 'small-btn';
+    b.textContent = ch;
+    b.onclick = function(){
+      startChar = ch;
+      [].forEach.call(row.children, function(x){ x.style.borderColor='#e6ecf8'; x.style.background='#f8faff'; });
+      this.style.borderColor = '#5cb87a';
+      this.style.background = '#eafff1';
+      $('startBtn').disabled = false;
+      $('startBtn').textContent = '用「'+ch+'」开始';
+    };
+    row.appendChild(b);
+  });
+}
+
+// 图案：优先语义匹配，兜底按成语 hash 轮换
+var ICON_MAP = {
+  '虎':'虎','马':'马','牛':'牛','羊':'羊','兔':'兔','龙':'龙','蛇':'蛇','鱼':'鱼','鸟':'鸟','鸡':'鸡','鼠':'鼠','蛙':'蛙','狐':'狐','鹤':'鹤','鸦':'鸦','象':'象','狼':'狼','猪':'猪',
+  '花':'花','草':'草','树':'树','木':'树','山':'山','水':'水','海':'海','河':'水','江':'水','云':'云','雨':'雨','雪':'雪','风':'风','火':'火','日':'日','月':'月','星':'星','天':'天','地':'地','石':'石','金':'金','玉':'玉','春':'花','秋':'叶','冬':'雪','夏':'日',
+  '心':'心','眼':'眼','目':'眼','手':'手','口':'口','头':'人','耳':'耳','足':'足','眉':'眉','胆':'心','骨':'人','血':'心',
+  '书':'书','琴':'琴','剑':'剑','弓':'弓','舟':'船','船':'船','桥':'桥','门':'门','灯':'灯','鼓':'鼓','钟':'钟','铃':'钟','画':'画','笔':'笔','棋':'棋','镜':'镜',
+  '红':'花','绿':'叶','青':'山','白':'云','黑':'星','黄':'日','光':'日','明':'日','香':'花','美':'花','甜':'花','丽':'花'
+};
+var FALLBACK_ICONS = ['花','心','山','水','日','月','星','云','叶','火','鸟','鱼'];
+function iconFor(it){
+  for (var i=0;i<it.w.length;i++){
+    var k = ICON_MAP[it.w[i]];
+    if (k) return k;
+  }
+  var h = 0;
+  for (var j=0;j<it.w.length;j++) h += it.w.charCodeAt(j);
+  return FALLBACK_ICONS[h % FALLBACK_ICONS.length];
+}
+var ICON_COLORS = {
+  '虎':'#f2a13c','马':'#c98a5a','牛':'#a0785a','羊':'#e8d5a8','兔':'#f2c8d6','龙':'#7fc9a8','蛇':'#8fbf6a','鱼':'#6bb8e0','鸟':'#7fbde0','鸡':'#f0b85c','鼠':'#a8a8b8','蛙':'#7fc96a','狐':'#ef8b5c','鹤':'#e8eef5','鸦':'#5a5f70','象':'#a8b5c8','狼':'#8a90a0','猪':'#f0b0b8',
+  '花':'#f08aa8','草':'#7fc96a','树':'#5aa86a','山':'#7fb08a','水':'#6bb8e0','海':'#4a9ed0','云':'#c8dcf0','雨':'#7fa8d8','雪':'#dceef8','风':'#a8d8d0','火':'#ef7a5a','日':'#f4c04c','月':'#f0e0a8','星':'#f4cf5c','天':'#8fc8e8','地':'#c8a878','石':'#a8a8a8','金':'#e0c05c','玉':'#8fd0c0','叶':'#7fc96a','人':'#f0b890','心':'#ef7a8a','眼':'#7fa8d8','手':'#f0b890','口':'#ef8a8a','耳':'#f0b890','足':'#f0b890','眉':'#8a6a5a','书':'#8fa8c8','琴':'#c8a8d8','剑':'#a8b8c8','弓':'#c8a878','船':'#8fa8c8','桥':'#c8a878','门':'#c8a878','灯':'#f4c04c','鼓':'#ef8a6a','钟':'#e0c05c','画':'#a8c8e8','笔':'#8a8aa8','棋':'#8fa8a8','镜':'#b8c8d8'
+};
+function iconSvg(name, color, cx, cy) {
+  var c = color || '#7fc96a';
+  var s = '<g transform="translate('+cx+','+cy+')">';
+  if (name==='花') s += '<circle r="5" fill="'+c+'"/><circle cx="6" cy="0" r="4" fill="'+c+'"/><circle cx="-6" cy="0" r="4" fill="'+c+'"/><circle cy="-6" r="4" fill="'+c+'"/><circle cy="6" r="4" fill="'+c+'"/><circle r="3" fill="#fff3b0"/>';
+  else if (name==='心') s += '<path d="M0 7 C-9 1 -6 -7 0 -3 C6 -7 9 1 0 7 Z" fill="'+c+'"/>';
+  else if (name==='山') s += '<path d="M-8 7 L0 -6 L8 7 Z" fill="'+c+'"/><path d="M-3 7 L3 -1 L9 7 Z" fill="'+c+'" opacity=".7"/>';
+  else if (name==='水') s += '<path d="M0 -8 C6 0 7 4 0 8 C-7 4 -6 0 0 -8 Z" fill="'+c+'"/>';
+  else if (name==='日') s += '<circle r="6" fill="'+c+'"/><g stroke="'+c+'" stroke-width="1.5"><path d="M0 -10v-3M0 10v3M-10 0h-3M10 0h3"/></g>';
+  else if (name==='月') s += '<path d="M4 -7 A7 7 0 1 0 4 7 A6 6 0 1 1 4 -7 Z" fill="'+c+'"/>';
+  else if (name==='星') s += '<path d="M0 -8 L2 -2 L8 -2 L3 2 L5 8 L0 4 L-5 8 L-3 2 L-8 -2 L-2 -2 Z" fill="'+c+'"/>';
+  else if (name==='云') s += '<ellipse cx="-4" cy="1" rx="6" ry="4" fill="'+c+'"/><ellipse cx="4" cy="1" rx="6" ry="4" fill="'+c+'"/><ellipse cy="-2" rx="6" ry="5" fill="'+c+'"/>';
+  else if (name==='叶') s += '<path d="M-8 6 Q0 -8 8 -6 Q4 6 -8 6 Z" fill="'+c+'"/><path d="M-6 5 L6 -4" stroke="#fff" stroke-width="1"/>';
+  else if (name==='火') s += '<path d="M0 -8 C4 -2 6 0 4 5 C2 8 -3 8 -5 4 C-6 1 -3 -3 0 -8 Z" fill="'+c+'"/>';
+  else if (name==='鸟') s += '<ellipse rx="7" ry="5" fill="'+c+'"/><circle cx="6" cy="-3" r="3" fill="'+c+'"/><path d="M-7 0 l-5 -4 l2 6 Z" fill="'+c+'"/>';
+  else if (name==='鱼') s += '<ellipse rx="7" ry="4" fill="'+c+'"/><path d="M7 0 l6 -4 v8 Z" fill="'+c+'"/><circle cx="-4" cy="-1" r="1" fill="#fff"/>';
+  else if (name==='雪') s += '<g stroke="'+c+'" stroke-width="1.6"><path d="M0 -7v14M-6 -3l12 6M-6 3l12 -6"/></g>';
+  else if (name==='树') s += '<path d="M-1 7v-6h2v6Z" fill="#8a6a5a"/><circle cy="-4" r="6" fill="'+c+'"/>';
+  else if (name==='草') s += '<path d="M-6 7 q2-8 6-10 M0 7 q0-10 4-12 M5 7 q-1-6 4-8" stroke="'+c+'" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  else if (name==='船') s += '<path d="M-8 2 h16 l-3 5 h-10 Z" fill="'+c+'"/><path d="M0 2 v-9 l7 5 Z" fill="'+c+'"/>';
+  else if (name==='书') s += '<rect x="-7" y="-6" width="14" height="12" rx="1" fill="'+c+'"/><path d="M0 -6v12" stroke="#fff" stroke-width="1"/>';
+  else if (name==='琴') s += '<path d="M-8 -4 q8 -6 16 0 v8 q-8 6 -16 0 Z" fill="'+c+'"/><g stroke="#fff" stroke-width=".7"><path d="M-4 -6v12M0 -6v12M4 -6v12"/></g>';
+  else if (name==='剑') s += '<path d="M-1 -8 h2 v10 h-2 Z" fill="'+c+'"/><path d="M-4 2 h8 v2 h-8 Z" fill="'+c+'"/>';
+  else if (name==='钟') s += '<path d="M-5 -5 a5 5 0 0 1 10 0 v7 h-10 Z" fill="'+c+'"/><circle cy="5" r="2" fill="'+c+'"/>';
+  else if (name==='人') s += '<circle cy="-4" r="3" fill="'+c+'"/><path d="M-5 7 q5-8 10 0 Z" fill="'+c+'"/>';
+  else s += '<circle r="6" fill="'+c+'"/>';
+  return s + '</g>';
+}
+
+function startGame() {
+  if (!startChar) return;
+  chain = [];
+  used = {};
+  undoLeft = 2;
+  locked = false;
+  $('startPanel').hidden = true;
+  $('gamePanel').hidden = false;
+  $('endOverlay').hidden = true;
+  // 起始成语：以该字开头、且剩余链最长的几个里随机
+  var cands = GRAPH.filter(function(it){ return it.f === startChar; });
+  cands.sort(function(a,b){ return remaining(b.w,mode,8) - remaining(a.w,mode,8); });
+  var topN = cands.slice(0, Math.min(4, cands.length));
+  var picked = topN.length ? topN[Math.floor(Math.random()*topN.length)] : cands[0];
+  if (!picked) { alert('这个字暂时没有可用的成语，换一个吧'); backToStart(); return; }
+  chain.push(picked.w);
+  used[picked.w] = true;
+  render();
+  var fb = $('feedback'); fb.textContent = '出发啦！给毛毛虫接上第一节！'; fb.style.color = '#3fae6b';
+}
+
+function render() {
+  $('hudLen').textContent = chain.length + ' 节';
+  $('hudUndo').textContent = undoLeft + ' 次';
+  $('hudBest').textContent = getBest()[mode] + ' 节';
+  $('hudMode').textContent = mode === 'sound' ? '同音' : '同字';
+  $('undoBtn').disabled = undoLeft <= 0 || chain.length <= 1;
+  $('undoBtn').textContent = '撤销一步（剩 ' + undoLeft + ' 次）';
+  drawWorm();
+  var last = chain[chain.length-1];
+  var it = byWord[last];
+  $('currentLine').innerHTML = '当前：<b>' + last + '</b>　末字「' + it.l + '」读 ' + it.lp;
+  $('hintLine').textContent = mode === 'sound' ? '找读音是「'+it.lp+'」开头的成语' : '找「'+it.l+'」字开头的成语';
+
+  var box = $('options'); box.innerHTML = '';
+  var nbs = neighbors(last, mode).filter(function(x){ return !used[x.w]; });
+  nbs.sort(function(a,b){ return remaining(b.w,mode,8) - remaining(a.w,mode,8); });
+  if (!nbs.length) { finish(); return; }
+
+  var picks = [];
+  // 保证至少一个能继续走
+  var live = nbs.filter(function(x){ return neighbors(x.w,mode).some(function(y){ return !used[y.w]; }); });
+  if (live.length) picks.push(live[Math.floor(Math.random()*Math.min(3,live.length))]);
+  // 其余随机混搭
+  var rest = shuffle(nbs.filter(function(x){ return picks.indexOf(x) < 0; }));
+  picks = picks.concat(rest.slice(0, 3 - picks.length));
+  picks = shuffle(picks);
+
+  picks.forEach(function(p){
+    var b = document.createElement('button');
+    b.className = 'opt';
+    var tail = remaining(p.w, mode, 6);
+    var tag = tail >= 5 ? '后面还能接很多' : tail >= 2 ? '后面还能接 '+tail+' 个' : '接到这里就到头啦';
+    var color = tail >= 5 ? '#3f9c57' : tail >= 2 ? '#c99a20' : '#c07a7a';
+    b.innerHTML = '<div class="ow">'+p.w+'</div><div class="op" style="color:'+color+'">'+tag+'</div>';
+    b.onclick = function(){ choose(p, b); };
+    box.appendChild(b);
+  });
+}
+
+function choose(p, btn) {
+  if (locked) return;
+  locked = true;
+  if (p.w === chain[chain.length-1] && false) return;
+  chain.push(p.w);
+  used[p.w] = true;
+  btn.className = 'opt right';
+  $('feedback').textContent = '接上啦！毛毛虫长到 ' + chain.length + ' 节';
+  $('feedback').style.color = '#3fae6b';
+  setTimeout(function(){ locked = false; render(); }, 550);
+}
+
+function undo() {
+  if (undoLeft <= 0 || chain.length <= 1 || locked) return;
+  chain.pop();
+  undoLeft--;
+  used = {};
+  chain.forEach(function(w){ used[w] = true; });
+  $('feedback').textContent = '退回一步，再想想（还剩 ' + undoLeft + ' 次）';
+  $('feedback').style.color = '#e0a020';
+  render();
+}
+
+function drawWorm() {
+  var g = $('wormGroup');
+  g.innerHTML = '';
+  $('decoLayer').innerHTML =
+    '<circle cx="60" cy="40" r="18" fill="#fff3b0" opacity=".7"/>'+
+    '<ellipse cx="500" cy="40" rx="36" ry="12" fill="#fff" opacity=".6"/>'+
+    '<ellipse cx="530" cy="35" rx="22" ry="10" fill="#fff" opacity=".6"/>'+
+    '<path d="M0 205 q40 -12 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0" fill="none" stroke="#cfe9c4" stroke-width="2"/>';
+  $('emptyTip').hidden = chain.length > 0;
+  if (!chain.length) { $('wormPath').setAttribute('d',''); return; }
+
+  var n = chain.length;
+  var step = Math.min(58, 520 / Math.max(1, n-1));
+  var startX = 44;
+  function pos(i) {
+    var x = startX + i * step;
+    var y = 112 + Math.sin(i * 0.8) * 34;
+    return { x:x, y:y };
+  }
+  var d = '';
+  for (var i=0;i<n;i++){ var p=pos(i); d += (i===0?'M':'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ' '; }
+  $('wormPath').setAttribute('d', d);
+
+  chain.forEach(function(w, i){
+    var it = byWord[w];
+    var p = pos(i);
+    var icon = iconFor(it);
+    var color = ICON_COLORS[icon] || '#7fc96a';
+    var r = Math.max(15, Math.min(23, 23 - i*0.35));
+    var group = document.createElementNS('http://www.w3.org/2000/svg','g');
+    group.setAttribute('class','worm-seg' + (i===n-1 ? ' pop' : ''));
+    group.setAttribute('transform','translate('+p.x.toFixed(1)+','+p.y.toFixed(1)+')');
+    var html = '<circle class="body" r="'+r.toFixed(1)+'" fill="'+color+'"/>';
+    html += iconSvg(icon, '#ffffff', 0, 0);
+    html += '<text class="word" x="0" y="'+(r+13).toFixed(1)+'">'+w+'</text>';
+    if (i===0) html += '<text class="word" x="0" y="'+(-r-8).toFixed(1)+'" fill="#3f9c57">头</text>';
+    group.innerHTML = html;
+    g.appendChild(group);
+  });
+}
+
+function findBestPath(start) {
+  var path = [start];
+  var cur = start;
+  var localUsed = {}; localUsed[start] = true;
+  while (true) {
+    var nbs = neighbors(cur, mode).filter(function(x){ return !localUsed[x.w]; });
+    if (!nbs.length) break;
+    nbs.sort(function(a,b){ return remaining(b.w,mode,8) - remaining(a.w,mode,8); });
+    var pick = nbs[0];
+    path.push(pick.w); localUsed[pick.w] = true; cur = pick.w;
+    if (path.length > 20) break;
+  }
+  return path;
+}
+
+function finish() {
+  var len = chain.length;
+  saveBest(len);
+  var best = getBest()[mode];
+  var opt = findBestPath(chain[0]);
+  $('endScore').textContent = len + ' 节';
+  $('endTitle').textContent = len >= (mode==='sound'?10:5) ? '好厉害的毛毛虫！' : '毛毛虫休息啦';
+  $('endText').textContent = mode === 'sound'
+    ? '这次养出了 ' + len + ' 节毛毛虫，最长纪录是 ' + best + ' 节。' + (len < best ? '再试一次，说不定能超过纪录！' : '新纪录！太棒啦！')
+    : '同字接龙很难，这次接了 ' + len + ' 节，最长纪录 ' + best + ' 节。';
+  $('bestPath').innerHTML = '<b>这条路线最多能接 ' + opt.length + ' 节：</b><br>' + opt.join(' → ');
+  $('endOverlay').hidden = false;
+  sfxWin();
+}
+
+function backToStart() {
+  $('endOverlay').hidden = true;
+  $('gamePanel').hidden = true;
+  $('startPanel').hidden = false;
+  renderStartChars();
+  $('bestInfo').textContent = '最长纪录：同音 ' + getBest().sound + ' / 同字 ' + getBest().char + ' 节';
+}
+
+var ac = null;
+function tone(freq,dur,delay){ try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); var o=ac.createOscillator(),g=ac.createGain(); o.type='sine';o.frequency.value=freq; g.gain.setValueAtTime(.05,ac.currentTime+delay); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+delay+dur); o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+delay);o.stop(ac.currentTime+delay+dur+.02); }catch(e){} }
+function sfxWin(){ [523,659,784].forEach(function(f,i){ tone(f,.2,i*.1); }); }
+
+$('startBtn').onclick = startGame;
+$('undoBtn').onclick = undo;
+$('quitBtn').onclick = backToStart;
+$('againBtn').onclick = function(){ $('endOverlay').hidden = true; startGame(); };
+$('backBtn').onclick = backToStart;
+
+setMode('sound');
+</script>
+</body>
+</html>
