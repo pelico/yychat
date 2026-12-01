@@ -394,7 +394,8 @@
     <h1>成语喂鳄鱼</h1>
     <p>从下面的字里挑出正确的 4 个字，按顺序组成成语，就能把小鱼喂给鳄鱼。<br>
     答对了它会打呼睡觉，答错了它会张嘴发怒、往你这边走近一步。<br>
-    被它走近 5 次，可怜的小兔子就被咬到啦！</p>
+    被它走近 5 次，可怜的小兔子就被咬到啦！<br>
+    ⏰ 每关时间越来越短，从第 1 关的 20 秒慢慢减到最后一关的 8 秒！</p>
     <button class="btn" id="startBtn">开始喂鳄鱼</button>
     <div class="foot" id="bestText"></div>
   </div>
@@ -605,7 +606,9 @@
       box.appendChild(b);
     });
 
-    timeTotal = isHard ? 15 : 20;
+    // 倒计时逐关递减：第 1 关 20 秒 → 第 10 关 8 秒，越往后越紧张
+    var TIMES = [20, 19, 17, 16, 15, 13, 12, 11, 9, 8];
+    timeTotal = TIMES[Math.min(level, TIMES.length - 1)];
     timeLeft = timeTotal;
     updateTimer();
     locked = false;
