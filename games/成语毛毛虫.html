@@ -374,10 +374,9 @@ function render() {
   picks.forEach(function(p){
     var b = document.createElement('button');
     b.className = 'opt';
-    var tail = remaining(p.w, mode, 6);
-    var tag = tail >= 5 ? '后面还能接很多' : tail >= 2 ? '后面还能接 '+tail+' 个' : '接到这里就到头啦';
-    var color = tail >= 5 ? '#3f9c57' : tail >= 2 ? '#c99a20' : '#c07a7a';
-    b.innerHTML = '<div class="ow">'+p.w+'</div><div class="op" style="color:'+color+'">'+tag+'</div>';
+    // 不剧透"后面还能接多少"，只给认字辅助；接哪条路由孩子自己想
+    var sub = mode === 'sound' ? '首字读 '+p.fp : '首字「'+p.f+'」';
+    b.innerHTML = '<div class="ow">'+p.w+'</div><div class="op">'+sub+'</div>';
     b.onclick = function(){ choose(p, b); };
     box.appendChild(b);
   });
