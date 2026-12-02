@@ -157,12 +157,58 @@
     <div class="score-big" id="endScore">0 节</div>
     <p id="endText"></p>
     <div class="best-path" id="bestPath"></div>
+    <div id="endBest" style="font-weight:800;color:#c8791d;margin:-6px 0 14px;"></div>
     <button class="btn" id="againBtn">再养一只</button>
     <button class="btn ghost" id="backBtn">换个起始字</button>
   </div>
 </div>
 
 <script>
+// ==== 音效工具（WebAudio 合成，无外部文件）====
+var SFX = (function(){
+  var on = localStorage.getItem('yychat_sfx') !== 'off';
+  var ctx = null;
+  function tone(freq, dur, type, vol, when){
+    if(!on) return;
+    try{
+      ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state === 'suspended') ctx.resume();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+    }catch(e){}
+  }
+  return {
+    toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+    isOn: function(){ return on; },
+    click:   function(){ tone(600,0.06,'triangle',0.12); },
+    pop:     function(){ tone(880,0.05,'sine',0.12); },
+    correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+    wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+    win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+    lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+    tick:    function(){ tone(1000,0.03,'square',0.05); }
+  };
+})();
+
+// ==== 彩带庆祝 ====
+function confetti(){
+  var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+  for(var i=0;i<24;i++){
+    var s = document.createElement('div');
+    s.textContent = emojis[i%emojis.length];
+    s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+    document.body.appendChild(s);
+    (function(el,dx,rot){
+      setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+      setTimeout(function(){ el.remove(); },2600);
+    })(s, Math.random()*200-100, Math.random()*720-360);
+  }
+}
+
 var GRAPH = [{"w":"一望无际","f":"一","l":"际","fp":"yi","lp":"ji","i":"星"},{"w":"大惊小怪","f":"大","l":"怪","fp":"da","lp":"guai","i":"星"},{"w":"画蛇添足","f":"画","l":"足","fp":"hua","lp":"zu","i":"画"},{"w":"守株待兔","f":"守","l":"兔","fp":"shou","lp":"tu","i":"兔"},{"w":"亡羊补牢","f":"亡","l":"牢","fp":"wang","lp":"lao","i":"羊"},{"w":"井底之蛙","f":"井","l":"蛙","fp":"jing","lp":"wa","i":"蛙"},{"w":"狐假虎威","f":"狐","l":"威","fp":"hu","lp":"wei","i":"狐"},{"w":"对牛弹琴","f":"对","l":"琴","fp":"dui","lp":"qin","i":"牛"},{"w":"掩耳盗铃","f":"掩","l":"铃","fp":"yan","lp":"ling","i":"耳"},{"w":"刻舟求剑","f":"刻","l":"剑","fp":"ke","lp":"jian","i":"船"},{"w":"坐井观天","f":"坐","l":"天","fp":"zuo","lp":"tian","i":"星"},{"w":"拔苗助长","f":"拔","l":"长","fp":"ba","lp":"chang","i":"星"},{"w":"自相矛盾","f":"自","l":"盾","fp":"zi","lp":"dun","i":"星"},{"w":"滥竽充数","f":"滥","l":"数","fp":"lan","lp":"shu","i":"星"},{"w":"马到成功","f":"马","l":"功","fp":"ma","lp":"gong","i":"马"},{"w":"一清二白","f":"一","l":"白","fp":"yi","lp":"bai","i":"白"},{"w":"九牛一毛","f":"九","l":"毛","fp":"jiu","lp":"mao","i":"牛"},{"w":"打草惊蛇","f":"打","l":"蛇","fp":"da","lp":"she","i":"草"},{"w":"瞻前顾后","f":"瞻","l":"后","fp":"zhan","lp":"hou","i":"星"},{"w":"一心一意","f":"一","l":"意","fp":"yi","lp":"yi","i":"心"},{"w":"七上八下","f":"七","l":"下","fp":"qi","lp":"xia","i":"星"},{"w":"四面八方","f":"四","l":"方","fp":"si","lp":"fang","i":"星"},{"w":"五光十色","f":"五","l":"色","fp":"wu","lp":"se","i":"光"},{"w":"五颜六色","f":"五","l":"色","fp":"wu","lp":"se","i":"星"},{"w":"七零八落","f":"七","l":"落","fp":"qi","lp":"luo","i":"星"},{"w":"十全十美","f":"十","l":"美","fp":"shi","lp":"mei","i":"星"},{"w":"百发百中","f":"百","l":"中","fp":"bai","lp":"zhong","i":"星"},{"w":"百战百胜","f":"百","l":"胜","fp":"bai","lp":"sheng","i":"星"},{"w":"千山万水","f":"千","l":"水","fp":"qian","lp":"shui","i":"山"},{"w":"万众一心","f":"万","l":"心","fp":"wan","lp":"xin","i":"心"},{"w":"一马当先","f":"一","l":"先","fp":"yi","lp":"xian","i":"马"},{"w":"生龙活虎","f":"生","l":"虎","fp":"sheng","lp":"hu","i":"龙"},{"w":"水到渠成","f":"水","l":"成","fp":"shui","lp":"cheng","i":"水"},{"w":"三心二意","f":"三","l":"意","fp":"san","lp":"yi","i":"心"},{"w":"两全其美","f":"两","l":"美","fp":"liang","lp":"mei","i":"星"},{"w":"一举两得","f":"一","l":"得","fp":"yi","lp":"de","i":"星"},{"w":"大同小异","f":"大","l":"异","fp":"da","lp":"yi","i":"星"},{"w":"前因后果","f":"前","l":"果","fp":"qian","lp":"guo","i":"星"},{"w":"左顾右盼","f":"左","l":"盼","fp":"zuo","lp":"pan","i":"星"},{"w":"东张西望","f":"东","l":"望","fp":"dong","lp":"wang","i":"星"},{"w":"欢天喜地","f":"欢","l":"地","fp":"huan","lp":"di","i":"星"},{"w":"自言自语","f":"自","l":"语","fp":"zi","lp":"yu","i":"星"},{"w":"无影无踪","f":"无","l":"踪","fp":"wu","lp":"zong","i":"星"},{"w":"有始有终","f":"有","l":"终","fp":"you","lp":"zhong","i":"星"},{"w":"一五一十","f":"一","l":"十","fp":"yi","lp":"shi","i":"星"},{"w":"不知不觉","f":"不","l":"觉","fp":"bu","lp":"jue","i":"星"},{"w":"自由自在","f":"自","l":"在","fp":"zi","lp":"zai","i":"星"},{"w":"多才多艺","f":"多","l":"艺","fp":"duo","lp":"yi","i":"星"},{"w":"四面楚歌","f":"四","l":"歌","fp":"si","lp":"ge","i":"星"},{"w":"三番五次","f":"三","l":"次","fp":"san","lp":"ci","i":"星"},{"w":"取长补短","f":"取","l":"短","fp":"qu","lp":"duan","i":"星"},{"w":"一干二净","f":"一","l":"净","fp":"yi","lp":"jing","i":"星"},{"w":"一举一动","f":"一","l":"动","fp":"yi","lp":"dong","i":"星"},{"w":"一言为定","f":"一","l":"定","fp":"yi","lp":"ding","i":"星"},{"w":"一目了然","f":"一","l":"然","fp":"yi","lp":"ran","i":"目"},{"w":"一路顺风","f":"一","l":"风","fp":"yi","lp":"feng","i":"风"},{"w":"一帆风顺","f":"一","l":"顺","fp":"yi","lp":"shun","i":"风"},{"w":"小心翼翼","f":"小","l":"翼","fp":"xiao","lp":"yi","i":"心"},{"w":"井井有条","f":"井","l":"条","fp":"jing","lp":"tiao","i":"星"},{"w":"五彩缤纷","f":"五","l":"纷","fp":"wu","lp":"fen","i":"星"},{"w":"春华秋实","f":"春","l":"实","fp":"chun","lp":"shi","i":"春"},{"w":"秋高气爽","f":"秋","l":"爽","fp":"qiu","lp":"shuang","i":"秋"},{"w":"天高云淡","f":"天","l":"淡","fp":"tian","lp":"dan","i":"云"},{"w":"川流不息","f":"川","l":"息","fp":"chuan","lp":"xi","i":"星"},{"w":"引人注目","f":"引","l":"目","fp":"yin","lp":"mu","i":"目"},{"w":"兴高采烈","f":"兴","l":"烈","fp":"xing","lp":"lie","i":"星"},{"w":"多多益善","f":"多","l":"善","fp":"duo","lp":"shan","i":"星"},{"w":"小巧玲珑","f":"小","l":"珑","fp":"xiao","lp":"long","i":"星"},{"w":"目不转睛","f":"目","l":"睛","fp":"mu","lp":"jing","i":"目"},{"w":"眉开眼笑","f":"眉","l":"笑","fp":"mei","lp":"xiao","i":"眉"},{"w":"风和日丽","f":"风","l":"丽","fp":"feng","lp":"li","i":"风"},{"w":"绚丽多彩","f":"绚","l":"彩","fp":"xuan","lp":"cai","i":"星"},{"w":"锦上添花","f":"锦","l":"花","fp":"jin","lp":"hua","i":"花"},{"w":"雪中送炭","f":"雪","l":"炭","fp":"xue","lp":"tan","i":"雪"},{"w":"兴致勃勃","f":"兴","l":"勃","fp":"xing","lp":"bo","i":"星"},{"w":"鸟语花香","f":"鸟","l":"香","fp":"niao","lp":"xiang","i":"鸟"},{"w":"万紫千红","f":"万","l":"红","fp":"wan","lp":"hong","i":"红"},{"w":"春暖花开","f":"春","l":"开","fp":"chun","lp":"kai","i":"春"},{"w":"春色满园","f":"春","l":"园","fp":"chun","lp":"yuan","i":"春"},{"w":"百鸟争鸣","f":"百","l":"鸣","fp":"bai","lp":"ming","i":"鸟"},{"w":"晴空万里","f":"晴","l":"里","fp":"qing","lp":"li","i":"星"},{"w":"万里无云","f":"万","l":"云","fp":"wan","lp":"yun","i":"云"},{"w":"鹅毛大雪","f":"鹅","l":"雪","fp":"e","lp":"xue","i":"雪"},{"w":"烈日炎炎","f":"烈","l":"炎","fp":"lie","lp":"yan","i":"日"},{"w":"骄阳似火","f":"骄","l":"火","fp":"jiao","lp":"huo","i":"火"},{"w":"如花似锦","f":"如","l":"锦","fp":"ru","lp":"jin","i":"花"},{"w":"青山绿水","f":"青","l":"水","fp":"qing","lp":"shui","i":"青"},{"w":"金光闪闪","f":"金","l":"闪","fp":"jin","lp":"shan","i":"金"},{"w":"光芒万丈","f":"光","l":"丈","fp":"guang","lp":"zhang","i":"光"},{"w":"万里挑一","f":"万","l":"一","fp":"wan","lp":"yi","i":"星"},{"w":"绝无仅有","f":"绝","l":"有","fp":"jue","lp":"you","i":"星"},{"w":"众所周知","f":"众","l":"知","fp":"zhong","lp":"zhi","i":"星"},{"w":"异口同声","f":"异","l":"声","fp":"yi","lp":"sheng","i":"口"},{"w":"七手八脚","f":"七","l":"脚","fp":"qi","lp":"jiao","i":"手"},{"w":"七嘴八舌","f":"七","l":"舌","fp":"qi","lp":"she","i":"星"},{"w":"六神无主","f":"六","l":"主","fp":"liu","lp":"zhu","i":"星"},{"w":"八仙过海","f":"八","l":"海","fp":"ba","lp":"hai","i":"海"},{"w":"两面三刀","f":"两","l":"刀","fp":"liang","lp":"dao","i":"星"},{"w":"三头六臂","f":"三","l":"臂","fp":"san","lp":"bi","i":"头"},{"w":"鼠目寸光","f":"鼠","l":"光","fp":"shu","lp":"guang","i":"鼠"},{"w":"一马平川","f":"一","l":"川","fp":"yi","lp":"chuan","i":"马"},{"w":"一鼓作气","f":"一","l":"气","fp":"yi","lp":"qi","i":"鼓"},{"w":"一鸣惊人","f":"一","l":"人","fp":"yi","lp":"ren","i":"星"},{"w":"三长两短","f":"三","l":"短","fp":"san","lp":"duan","i":"星"},{"w":"五湖四海","f":"五","l":"海","fp":"wu","lp":"hai","i":"海"},{"w":"四海为家","f":"四","l":"家","fp":"si","lp":"jia","i":"海"},{"w":"人山人海","f":"人","l":"海","fp":"ren","lp":"hai","i":"山"},{"w":"车水马龙","f":"车","l":"龙","fp":"che","lp":"long","i":"水"},{"w":"张灯结彩","f":"张","l":"彩","fp":"zhang","lp":"cai","i":"灯"},{"w":"百花齐放","f":"百","l":"放","fp":"bai","lp":"fang","i":"花"},{"w":"争奇斗艳","f":"争","l":"艳","fp":"zheng","lp":"yan","i":"星"},{"w":"生机勃勃","f":"生","l":"勃","fp":"sheng","lp":"bo","i":"星"},{"w":"逆水行舟","f":"逆","l":"舟","fp":"ni","lp":"zhou","i":"水"},{"w":"顺手牵羊","f":"顺","l":"羊","fp":"shun","lp":"yang","i":"手"},{"w":"落花流水","f":"落","l":"水","fp":"luo","lp":"shui","i":"花"},{"w":"闻鸡起舞","f":"闻","l":"舞","fp":"wen","lp":"wu","i":"鸡"},{"w":"胸有成竹","f":"胸","l":"竹","fp":"xiong","lp":"zhu","i":"星"},{"w":"熟能生巧","f":"熟","l":"巧","fp":"shu","lp":"qiao","i":"星"},{"w":"循序渐进","f":"循","l":"进","fp":"xun","lp":"jin","i":"星"},{"w":"温故而知新","f":"温","l":"新","fp":"wen","lp":"xin","i":"星"},{"w":"学而不厌","f":"学","l":"厌","fp":"xue","lp":"yan","i":"星"},{"w":"不耻下问","f":"不","l":"问","fp":"bu","lp":"wen","i":"星"},{"w":"举一反三","f":"举","l":"三","fp":"ju","lp":"san","i":"星"},{"w":"专心致志","f":"专","l":"志","fp":"zhuan","lp":"zhi","i":"心"},{"w":"聚精会神","f":"聚","l":"神","fp":"ju","lp":"shen","i":"星"},{"w":"全神贯注","f":"全","l":"注","fp":"quan","lp":"zhu","i":"星"},{"w":"兴味盎然","f":"兴","l":"然","fp":"xing","lp":"ran","i":"星"},{"w":"不约而同","f":"不","l":"同","fp":"bu","lp":"tong","i":"星"},{"w":"难以忘怀","f":"难","l":"怀","fp":"nan","lp":"huai","i":"星"},{"w":"恍然大悟","f":"恍","l":"悟","fp":"huang","lp":"wu","i":"星"},{"w":"肃然起敬","f":"肃","l":"敬","fp":"su","lp":"jing","i":"星"},{"w":"情不自禁","f":"情","l":"禁","fp":"qing","lp":"jin","i":"星"},{"w":"应接不暇","f":"应","l":"暇","fp":"ying","lp":"xia","i":"星"},{"w":"置之不理","f":"置","l":"理","fp":"zhi","lp":"li","i":"星"},{"w":"废寝忘食","f":"废","l":"食","fp":"fei","lp":"shi","i":"星"},{"w":"夜以继日","f":"夜","l":"日","fp":"ye","lp":"ri","i":"日"},{"w":"手不释卷","f":"手","l":"卷","fp":"shou","lp":"juan","i":"手"},{"w":"博览群书","f":"博","l":"书","fp":"bo","lp":"shu","i":"书"},{"w":"学富五车","f":"学","l":"车","fp":"xue","lp":"che","i":"星"},{"w":"冥思苦想","f":"冥","l":"想","fp":"ming","lp":"xiang","i":"星"},{"w":"斩钉截铁","f":"斩","l":"铁","fp":"zhan","lp":"tie","i":"星"},{"w":"自强不息","f":"自","l":"息","fp":"zi","lp":"xi","i":"星"},{"w":"奋发图强","f":"奋","l":"强","fp":"fen","lp":"qiang","i":"星"},{"w":"众志成城","f":"众","l":"城","fp":"zhong","lp":"cheng","i":"星"},{"w":"齐心协力","f":"齐","l":"力","fp":"qi","lp":"li","i":"心"},{"w":"纷至沓来","f":"纷","l":"来","fp":"fen","lp":"lai","i":"星"},{"w":"赤手空拳","f":"赤","l":"拳","fp":"chi","lp":"quan","i":"手"},{"w":"触类旁通","f":"触","l":"通","fp":"chu","lp":"tong","i":"星"},{"w":"鸦雀无声","f":"鸦","l":"声","fp":"ya","lp":"sheng","i":"鸦"},{"w":"悄无声息","f":"悄","l":"息","fp":"qiao","lp":"xi","i":"星"},{"w":"若有所思","f":"若","l":"思","fp":"ruo","lp":"si","i":"星"},{"w":"疑惑不解","f":"疑","l":"解","fp":"yi","lp":"jie","i":"星"},{"w":"勃然大怒","f":"勃","l":"怒","fp":"bo","lp":"nu","i":"星"},{"w":"垂头丧气","f":"垂","l":"气","fp":"chui","lp":"qi","i":"头"},{"w":"神采飞扬","f":"神","l":"扬","fp":"shen","lp":"yang","i":"星"},{"w":"谈笑风生","f":"谈","l":"生","fp":"tan","lp":"sheng","i":"风"},{"w":"名不虚传","f":"名","l":"传","fp":"ming","lp":"chuan","i":"星"},{"w":"不甘示弱","f":"不","l":"弱","fp":"bu","lp":"ruo","i":"星"},{"w":"不相上下","f":"不","l":"下","fp":"bu","lp":"xia","i":"星"},{"w":"不慌不忙","f":"不","l":"忙","fp":"bu","lp":"mang","i":"星"},{"w":"坚定不移","f":"坚","l":"移","fp":"jian","lp":"yi","i":"星"},{"w":"日积月累","f":"日","l":"累","fp":"ri","lp":"lei","i":"日"},{"w":"积少成多","f":"积","l":"多","fp":"ji","lp":"duo","i":"星"},{"w":"学无止境","f":"学","l":"境","fp":"xue","lp":"jing","i":"星"},{"w":"苦尽甘来","f":"苦","l":"来","fp":"ku","lp":"lai","i":"星"},{"w":"苦口婆心","f":"苦","l":"心","fp":"ku","lp":"xin","i":"口"},{"w":"语重心长","f":"语","l":"长","fp":"yu","lp":"chang","i":"心"},{"w":"意味深长","f":"意","l":"长","fp":"yi","lp":"chang","i":"星"},{"w":"目不暇接","f":"目","l":"接","fp":"mu","lp":"jie","i":"目"},{"w":"返老还童","f":"返","l":"童","fp":"fan","lp":"tong","i":"星"},{"w":"学有所成","f":"学","l":"成","fp":"xue","lp":"cheng","i":"星"},{"w":"学海无涯","f":"学","l":"涯","fp":"xue","lp":"ya","i":"海"},{"w":"杯弓蛇影","f":"杯","l":"影","fp":"bei","lp":"ying","i":"弓"},{"w":"半途而废","f":"半","l":"废","fp":"ban","lp":"fei","i":"星"},{"w":"完璧归赵","f":"完","l":"赵","fp":"wan","lp":"zhao","i":"星"},{"w":"负荆请罪","f":"负","l":"罪","fp":"fu","lp":"zui","i":"星"},{"w":"卧薪尝胆","f":"卧","l":"胆","fp":"wo","lp":"dan","i":"星"},{"w":"纸上谈兵","f":"纸","l":"兵","fp":"zhi","lp":"bing","i":"星"},{"w":"草木皆兵","f":"草","l":"兵","fp":"cao","lp":"bing","i":"草"},{"w":"围魏救赵","f":"围","l":"赵","fp":"wei","lp":"zhao","i":"星"},{"w":"退避三舍","f":"退","l":"舍","fp":"tui","lp":"she","i":"星"},{"w":"画龙点睛","f":"画","l":"睛","fp":"hua","lp":"jing","i":"画"},{"w":"一丝不苟","f":"一","l":"苟","fp":"yi","lp":"gou","i":"星"},{"w":"锲而不舍","f":"锲","l":"舍","fp":"qie","lp":"she","i":"星"},{"w":"坚持不懈","f":"坚","l":"懈","fp":"jian","lp":"xie","i":"星"},{"w":"实事求是","f":"实","l":"是","fp":"shi","lp":"shi","i":"星"},{"w":"精益求精","f":"精","l":"精","fp":"jing","lp":"jing","i":"星"},{"w":"别具匠心","f":"别","l":"心","fp":"bie","lp":"xin","i":"心"},{"w":"络绎不绝","f":"络","l":"绝","fp":"luo","lp":"jue","i":"星"},{"w":"突如其来","f":"突","l":"来","fp":"tu","lp":"lai","i":"星"},{"w":"不知所措","f":"不","l":"措","fp":"bu","lp":"cuo","i":"星"},{"w":"三顾茅庐","f":"三","l":"庐","fp":"san","lp":"lu","i":"星"},{"w":"草船借箭","f":"草","l":"箭","fp":"cao","lp":"jian","i":"草"},{"w":"班门弄斧","f":"班","l":"斧","fp":"ban","lp":"fu","i":"门"},{"w":"赤胆忠心","f":"赤","l":"心","fp":"chi","lp":"xin","i":"心"},{"w":"大义凛然","f":"大","l":"然","fp":"da","lp":"ran","i":"星"},{"w":"视死如归","f":"视","l":"归","fp":"shi","lp":"gui","i":"星"},{"w":"首屈一指","f":"首","l":"指","fp":"shou","lp":"zhi","i":"星"},{"w":"史无前例","f":"史","l":"例","fp":"shi","lp":"li","i":"星"},{"w":"集思广益","f":"集","l":"益","fp":"ji","lp":"yi","i":"星"},{"w":"奇思妙想","f":"奇","l":"想","fp":"qi","lp":"xiang","i":"星"},{"w":"别开生面","f":"别","l":"面","fp":"bie","lp":"mian","i":"星"},{"w":"别具一格","f":"别","l":"格","fp":"bie","lp":"ge","i":"星"},{"w":"别出心裁","f":"别","l":"裁","fp":"bie","lp":"cai","i":"心"},{"w":"截然不同","f":"截","l":"同","fp":"jie","lp":"tong","i":"星"},{"w":"井然有序","f":"井","l":"序","fp":"jing","lp":"xu","i":"星"},{"w":"怡然自得","f":"怡","l":"得","fp":"yi","lp":"de","i":"星"},{"w":"目瞪口呆","f":"目","l":"呆","fp":"mu","lp":"dai","i":"目"},{"w":"眉飞色舞","f":"眉","l":"舞","fp":"mei","lp":"wu","i":"眉"},{"w":"手舞足蹈","f":"手","l":"蹈","fp":"shou","lp":"dao","i":"手"},{"w":"张冠李戴","f":"张","l":"戴","fp":"zhang","lp":"dai","i":"星"},{"w":"惊天动地","f":"惊","l":"地","fp":"jing","lp":"di","i":"星"},{"w":"铺天盖地","f":"铺","l":"地","fp":"pu","lp":"di","i":"星"},{"w":"水落石出","f":"水","l":"出","fp":"shui","lp":"chu","i":"水"},{"w":"一清二楚","f":"一","l":"楚","fp":"yi","lp":"chu","i":"星"},{"w":"蒸蒸日上","f":"蒸","l":"上","fp":"zheng","lp":"shang","i":"日"},{"w":"欣欣向荣","f":"欣","l":"荣","fp":"xin","lp":"rong","i":"星"},{"w":"生生不息","f":"生","l":"息","fp":"sheng","lp":"xi","i":"星"},{"w":"不紧不慢","f":"不","l":"慢","fp":"bu","lp":"man","i":"星"},{"w":"有理有据","f":"有","l":"据","fp":"you","lp":"ju","i":"星"},{"w":"有声有色","f":"有","l":"色","fp":"you","lp":"se","i":"星"},{"w":"大获全胜","f":"大","l":"胜","fp":"da","lp":"sheng","i":"星"},{"w":"旗开得胜","f":"旗","l":"胜","fp":"qi","lp":"sheng","i":"星"},{"w":"身不由己","f":"身","l":"己","fp":"shen","lp":"ji","i":"星"},{"w":"临危不惧","f":"临","l":"惧","fp":"lin","lp":"ju","i":"星"},{"w":"中流砥柱","f":"中","l":"柱","fp":"zhong","lp":"zhu","i":"星"},{"w":"栋梁之才","f":"栋","l":"才","fp":"dong","lp":"cai","i":"星"},{"w":"庞然大物","f":"庞","l":"物","fp":"pang","lp":"wu","i":"星"},{"w":"因小失大","f":"因","l":"大","fp":"yin","lp":"da","i":"星"},{"w":"远近闻名","f":"远","l":"名","fp":"yuan","lp":"ming","i":"星"},{"w":"居高临下","f":"居","l":"下","fp":"ju","lp":"xia","i":"星"},{"w":"高山仰止","f":"高","l":"止","fp":"gao","lp":"zhi","i":"山"},{"w":"德高望重","f":"德","l":"重","fp":"de","lp":"zhong","i":"星"},{"w":"虚怀若谷","f":"虚","l":"谷","fp":"xu","lp":"gu","i":"星"},{"w":"海纳百川","f":"海","l":"川","fp":"hai","lp":"chuan","i":"海"},{"w":"厚德载物","f":"厚","l":"物","fp":"hou","lp":"wu","i":"星"},{"w":"鞠躬尽瘁","f":"鞠","l":"瘁","fp":"ju","lp":"cui","i":"星"},{"w":"死而后已","f":"死","l":"已","fp":"si","lp":"yi","i":"星"},{"w":"运筹帷幄","f":"运","l":"幄","fp":"yun","lp":"wo","i":"星"},{"w":"先忧后乐","f":"先","l":"乐","fp":"xian","lp":"le","i":"星"},{"w":"宁死不屈","f":"宁","l":"屈","fp":"ning","lp":"qu","i":"星"},{"w":"威武不屈","f":"威","l":"屈","fp":"wei","lp":"qu","i":"星"},{"w":"淡泊明志","f":"淡","l":"志","fp":"dan","lp":"zhi","i":"明"},{"w":"宁静致远","f":"宁","l":"远","fp":"ning","lp":"yuan","i":"星"},{"w":"舍生取义","f":"舍","l":"义","fp":"she","lp":"yi","i":"星"},{"w":"见义勇为","f":"见","l":"为","fp":"jian","lp":"wei","i":"星"},{"w":"出淤泥而不染","f":"出","l":"染","fp":"chu","lp":"ran","i":"星"},{"w":"濯清涟而不妖","f":"濯","l":"妖","fp":"zhuo","lp":"yao","i":"星"},{"w":"中通外直","f":"中","l":"直","fp":"zhong","lp":"zhi","i":"星"},{"w":"不蔓不枝","f":"不","l":"枝","fp":"bu","lp":"zhi","i":"星"},{"w":"香远益清","f":"香","l":"清","fp":"xiang","lp":"qing","i":"星"},{"w":"诲人不倦","f":"诲","l":"倦","fp":"hui","lp":"juan","i":"星"},{"w":"择善而从","f":"择","l":"从","fp":"ze","lp":"cong","i":"星"},{"w":"从善如流","f":"从","l":"流","fp":"cong","lp":"liu","i":"星"},{"w":"见贤思齐","f":"见","l":"齐","fp":"jian","lp":"qi","i":"星"},{"w":"三省吾身","f":"三","l":"身","fp":"san","lp":"shen","i":"星"},{"w":"言而有信","f":"言","l":"信","fp":"yan","lp":"xin","i":"星"},{"w":"一诺千金","f":"一","l":"金","fp":"yi","lp":"jin","i":"金"},{"w":"一言九鼎","f":"一","l":"鼎","fp":"yi","lp":"ding","i":"星"},{"w":"光明磊落","f":"光","l":"落","fp":"guang","lp":"luo","i":"光"},{"w":"堂堂正正","f":"堂","l":"正","fp":"tang","lp":"zheng","i":"星"},{"w":"大公无私","f":"大","l":"私","fp":"da","lp":"si","i":"星"},{"w":"公而忘私","f":"公","l":"私","fp":"gong","lp":"si","i":"星"},{"w":"克己奉公","f":"克","l":"公","fp":"ke","lp":"gong","i":"星"},{"w":"呕心沥血","f":"呕","l":"血","fp":"ou","lp":"xue","i":"心"},{"w":"任劳任怨","f":"任","l":"怨","fp":"ren","lp":"yuan","i":"星"},{"w":"任重道远","f":"任","l":"远","fp":"ren","lp":"yuan","i":"星"},{"w":"厚积薄发","f":"厚","l":"发","fp":"hou","lp":"fa","i":"星"},{"w":"博古通今","f":"博","l":"今","fp":"bo","lp":"jin","i":"星"},{"w":"学贯中西","f":"学","l":"西","fp":"xue","lp":"xi","i":"星"},{"w":"才华横溢","f":"才","l":"溢","fp":"cai","lp":"yi","i":"星"},{"w":"出类拔萃","f":"出","l":"萃","fp":"chu","lp":"cui","i":"星"},{"w":"卓尔不群","f":"卓","l":"群","fp":"zhuo","lp":"qun","i":"星"},{"w":"鹤立鸡群","f":"鹤","l":"群","fp":"he","lp":"qun","i":"鹤"},{"w":"独占鳌头","f":"独","l":"头","fp":"du","lp":"tou","i":"头"},{"w":"名列前茅","f":"名","l":"茅","fp":"ming","lp":"mao","i":"星"},{"w":"后来居上","f":"后","l":"上","fp":"hou","lp":"shang","i":"星"},{"w":"青出于蓝","f":"青","l":"蓝","fp":"qing","lp":"lan","i":"青"},{"w":"青梅竹马","f":"青","l":"马","fp":"qing","lp":"ma","i":"青"},{"w":"两小无猜","f":"两","l":"猜","fp":"liang","lp":"cai","i":"星"},{"w":"志同道合","f":"志","l":"合","fp":"zhi","lp":"he","i":"星"},{"w":"情同手足","f":"情","l":"足","fp":"qing","lp":"zu","i":"手"},{"w":"肝胆相照","f":"肝","l":"照","fp":"gan","lp":"zhao","i":"星"},{"w":"推心置腹","f":"推","l":"腹","fp":"tui","lp":"fu","i":"心"},{"w":"标新立异","f":"标","l":"异","fp":"biao","lp":"yi","i":"星"},{"w":"苦思冥想","f":"苦","l":"想","fp":"ku","lp":"xiang","i":"星"},{"w":"持之以恒","f":"持","l":"恒","fp":"chi","lp":"heng","i":"星"},{"w":"教学相长","f":"教","l":"长","fp":"jiao","lp":"chang","i":"星"},{"w":"尊师重道","f":"尊","l":"道","fp":"zun","lp":"dao","i":"星"},{"w":"业精于勤","f":"业","l":"勤","fp":"ye","lp":"qin","i":"星"},{"w":"大相径庭","f":"大","l":"庭","fp":"da","lp":"ting","i":"星"}];
 var BEST_KEY = 'idiom-worm-best-v1';
 var STORAGE_KEY = 'idiom-worm-starts-v1';
@@ -219,7 +265,12 @@ function getBest() {
 }
 function saveBest(len) {
   var b = getBest();
-  if (len > b[mode]) { b[mode] = len; writeStore(BEST_KEY,b); }
+  var isNew = false;
+  if (len > b[mode]) { b[mode] = len; writeStore(BEST_KEY,b); isNew = true; }
+  var ck = 'yychat_best_caterpillar_' + mode;
+  var cb = readStore(ck);
+  if (len > (cb.len || 0)) { writeStore(ck, { len: len }); isNew = true; }
+  return isNew;
 }
 
 // 选起始字：从有长链的成语首字里挑
@@ -391,6 +442,7 @@ function choose(p, btn) {
   btn.className = 'opt right';
   $('feedback').textContent = '接上啦！毛毛虫长到 ' + chain.length + ' 节';
   $('feedback').style.color = '#3fae6b';
+  SFX.correct();
   setTimeout(function(){ locked = false; render(); }, 550);
 }
 
@@ -448,7 +500,7 @@ function drawWorm() {
 
 function finish() {
   var len = chain.length;
-  saveBest(len);
+  var isNew = saveBest(len);
   var best = getBest()[mode];
   // 复盘本次真实走过的路线。不再用贪心估算理论链长：
   // 候选每步只给 3~4 个随机项，理论最长路径在实际玩法里走不出来，
@@ -459,8 +511,10 @@ function finish() {
     ? '这次养出了 ' + len + ' 节毛毛虫，最长纪录是 ' + best + ' 节。' + (len < best ? '再试一次，说不定能超过纪录！' : '新纪录！太棒啦！')
     : '同字接龙很难，这次接了 ' + len + ' 节，最长纪录 ' + best + ' 节。';
   $('bestPath').innerHTML = '<b>你这次的路线（' + len + ' 节）：</b><br>' + chain.join(' → ');
+  $('endBest').textContent = (isNew ? '🎉 新纪录！ ' : '') + '🏆 最佳（' + (mode === 'sound' ? '同音' : '同字') + '）：' + best + ' 节';
   $('endOverlay').hidden = false;
-  sfxWin();
+  if (len >= (mode==='sound'?10:5)) { SFX.win(); confetti(); }
+  else SFX.lose();
 }
 
 function backToStart() {
@@ -471,9 +525,7 @@ function backToStart() {
   $('bestInfo').textContent = '最长纪录：同音 ' + getBest().sound + ' / 同字 ' + getBest().char + ' 节';
 }
 
-var ac = null;
-function tone(freq,dur,delay){ try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); var o=ac.createOscillator(),g=ac.createGain(); o.type='sine';o.frequency.value=freq; g.gain.setValueAtTime(.05,ac.currentTime+delay); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+delay+dur); o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+delay);o.stop(ac.currentTime+delay+dur+.02); }catch(e){} }
-function sfxWin(){ [523,659,784].forEach(function(f,i){ tone(f,.2,i*.1); }); }
+function sfxWin(){ SFX.win(); }
 
 $('startBtn').onclick = startGame;
 $('undoBtn').onclick = undo;
@@ -482,6 +534,9 @@ $('againBtn').onclick = function(){ $('endOverlay').hidden = true; startGame(); 
 $('backBtn').onclick = backToStart;
 
 setMode('sound');
+var sfxBtn = document.getElementById('sfxBtn');
+if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;bottom:12px;right:12px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
