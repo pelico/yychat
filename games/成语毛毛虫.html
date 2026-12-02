@@ -446,32 +446,19 @@ function drawWorm() {
   });
 }
 
-function findBestPath(start) {
-  var path = [start];
-  var cur = start;
-  var localUsed = {}; localUsed[start] = true;
-  while (true) {
-    var nbs = neighbors(cur, mode).filter(function(x){ return !localUsed[x.w]; });
-    if (!nbs.length) break;
-    nbs.sort(function(a,b){ return remaining(b.w,mode,8) - remaining(a.w,mode,8); });
-    var pick = nbs[0];
-    path.push(pick.w); localUsed[pick.w] = true; cur = pick.w;
-    if (path.length > 20) break;
-  }
-  return path;
-}
-
 function finish() {
   var len = chain.length;
   saveBest(len);
   var best = getBest()[mode];
-  var opt = findBestPath(chain[0]);
+  // 复盘本次真实走过的路线。不再用贪心估算理论链长：
+  // 候选每步只给 3~4 个随机项，理论最长路径在实际玩法里走不出来，
+  // 且贪心估算可能小于玩家实际节数，出现"接了5节却说最多4节"的矛盾。
   $('endScore').textContent = len + ' 节';
   $('endTitle').textContent = len >= (mode==='sound'?10:5) ? '好厉害的毛毛虫！' : '毛毛虫休息啦';
   $('endText').textContent = mode === 'sound'
     ? '这次养出了 ' + len + ' 节毛毛虫，最长纪录是 ' + best + ' 节。' + (len < best ? '再试一次，说不定能超过纪录！' : '新纪录！太棒啦！')
     : '同字接龙很难，这次接了 ' + len + ' 节，最长纪录 ' + best + ' 节。';
-  $('bestPath').innerHTML = '<b>这条路线最多能接 ' + opt.length + ' 节：</b><br>' + opt.join(' → ');
+  $('bestPath').innerHTML = '<b>你这次的路线（' + len + ' 节）：</b><br>' + chain.join(' → ');
   $('endOverlay').hidden = false;
   sfxWin();
 }
