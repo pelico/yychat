@@ -407,6 +407,7 @@
     <h2 id="endTitle">小兔子被咬到了</h2>
     <p id="endText"></p>
     <div class="win-stars" id="endStars"></div>
+    <div class="foot" id="endBest"></div>
     <br>
     <button class="btn" id="againBtn">再玩一次</button>
     <button class="btn ghost" id="backBtn">回去看看</button>
@@ -416,6 +417,51 @@
 <script>
 (function () {
   "use strict";
+
+  // ==== 音效工具（WebAudio 合成，无外部文件）====
+  var SFX = (function(){
+    var on = localStorage.getItem('yychat_sfx') !== 'off';
+    var ctx = null;
+    function tone(freq, dur, type, vol, when){
+      if(!on) return;
+      try{
+        ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+        if(ctx.state === 'suspended') ctx.resume();
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type||'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+      }catch(e){}
+    }
+    return {
+      toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+      isOn: function(){ return on; },
+      click:   function(){ tone(600,0.06,'triangle',0.12); },
+      pop:     function(){ tone(880,0.05,'sine',0.12); },
+      correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+      wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+      win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+      lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+      tick:    function(){ tone(1000,0.03,'square',0.05); }
+    };
+  })();
+
+  // ==== 彩带庆祝 ====
+  function confetti(){
+    var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+    for(var i=0;i<24;i++){
+      var s = document.createElement('div');
+      s.textContent = emojis[i%emojis.length];
+      s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+      document.body.appendChild(s);
+      (function(el,dx,rot){
+        setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+        setTimeout(function(){ el.remove(); },2600);
+      })(s, Math.random()*200-100, Math.random()*720-360);
+    }
+  }
 
   // [成语, 挖空提示, 释义, 干扰字1, 干扰字2]
   var BANK = [
@@ -474,6 +520,7 @@
   var DANGER_MAX = 5;
   var BEST_KEY = "idiom-croc-best-v1";
   var SEEN_KEY = "idiom-croc-seen-v1";
+  var FEED_KEY = "yychat_best_croc_feed";
 
   var $ = function (id) { return document.getElementById(id); };
   var level = 0;
@@ -487,6 +534,7 @@
   var locked = false;
   var audioCtx = null;
   var ended = false;
+  var lastTick = 0;
 
   function readStore(key) {
     try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; }
@@ -515,6 +563,7 @@
   function beep(freq, dur, type, vol) {
     try {
       if (!audioCtx) return;
+      if (!SFX.isOn()) return;
       var osc = audioCtx.createOscillator();
       var gain = audioCtx.createGain();
       osc.type = type || "sine";
@@ -525,11 +574,8 @@
       osc.start(); osc.stop(audioCtx.currentTime + dur);
     } catch (e) {}
   }
-  function sfxGood() {
-    beep(523, .12, "sine"); setTimeout(function () { beep(659, .12, "sine"); }, 100);
-    setTimeout(function () { beep(784, .22, "sine"); }, 200);
-  }
-  function sfxBad() { beep(150, .3, "sawtooth", .08); }
+  function sfxGood() { SFX.correct(); }
+  function sfxBad() { SFX.wrong(); }
   function sfxSnore() { beep(110, .5, "sine", .05); }
   function sfxBite() { beep(90, .18, "square", .12); setTimeout(function () { beep(70, .25, "square", .1); }, 120); }
 
@@ -610,6 +656,7 @@
     var TIMES = [20, 19, 17, 16, 15, 13, 12, 11, 9, 8];
     timeTotal = TIMES[Math.min(level, TIMES.length - 1)];
     timeLeft = timeTotal;
+    lastTick = 0;
     updateTimer();
     locked = false;
     $("croc").classList.remove("sleep", "angry", "mad-shake");
@@ -626,6 +673,8 @@
         updateTimer();
         fail("时间到啦！");
       } else {
+        var sec = Math.ceil(timeLeft);
+        if (timeLeft <= 5 && sec !== lastTick) { lastTick = sec; SFX.tick(); }
         updateTimer();
       }
     }, 100);
@@ -751,6 +800,7 @@
       renderSlots();
       croc.classList.remove("angry");
       timeLeft = timeTotal;
+      lastTick = 0;
       updateTimer();
       locked = false;
       startTimer();
@@ -763,20 +813,26 @@
     $("croc").classList.add("sleep");
     var best = readStore(BEST_KEY);
     if (!best.win || best.win < 1) { best.win = 1; writeStore(BEST_KEY, best); }
+    var fb = readStore(FEED_KEY);
+    var isNew = !fb.win;
+    fb.level = Math.max(fb.level || 0, LEVELS);
+    fb.win = 1;
+    writeStore(FEED_KEY, fb);
     $("endEmoji").textContent = "🐊💤🐰";
     $("endTitle").textContent = "鳄鱼吃饱睡着啦！";
     $("endText").textContent = "你闯过全部 " + LEVELS + " 关，小兔子安全啦！鳄鱼打起了呼噜。";
     $("endStars").textContent = "⭐⭐⭐⭐⭐";
+    $("endBest").textContent = (isNew ? "🎉 新纪录！ " : "") + "🏆 最佳：已通关（第 " + (fb.level || LEVELS) + " 关）";
     $("endOverlay").classList.remove("hidden");
-    sfxGood();
-    setTimeout(function () { beep(659, .3); }, 200);
-    setTimeout(function () { beep(880, .4); }, 420);
+    SFX.win();
+    confetti();
   }
 
   function lose() {
     ended = true;
     clearInterval(timer);
     sfxBite();
+    SFX.lose();
     $("croc").classList.add("angry");
     var bunny = $("bunny");
     bunny.classList.remove("scared");
@@ -790,6 +846,11 @@
     $("endTitle").textContent = "小兔子被咬到了";
     $("endText").textContent = "鳄鱼走到了你面前，把小兔子吓了一大跳。再来一次，答对就能保护它！";
     $("endStars").textContent = "闯到第 " + (level + 1) + " 关";
+    var fb = readStore(FEED_KEY);
+    var isNew = !fb.level || (level + 1) > fb.level;
+    fb.level = Math.max(fb.level || 0, level + 1);
+    writeStore(FEED_KEY, fb);
+    $("endBest").textContent = (isNew ? "🎉 新纪录！ " : "") + "🏆 最佳：第 " + (fb.level || 1) + " 关";
     setTimeout(function () { $("endOverlay").classList.remove("hidden"); }, 1100);
   }
 
@@ -816,7 +877,10 @@
 
   function refreshStart() {
     var best = readStore(BEST_KEY);
-    $("bestText").textContent = best.win ? "已通关：鳄鱼吃饱睡觉啦" : "还没通关，来试试吧";
+    var fb = readStore(FEED_KEY);
+    if (fb.win) $("bestText").textContent = "🏆 最佳：已通关（第 " + (fb.level || LEVELS) + " 关）";
+    else if (fb.level) $("bestText").textContent = "🏆 最佳：闯到第 " + fb.level + " 关";
+    else $("bestText").textContent = best.win ? "已通关：鳄鱼吃饱睡觉啦" : "还没通关，来试试吧";
   }
 
   $("startBtn").addEventListener("click", startRun);
@@ -839,7 +903,10 @@
   });
 
   refreshStart();
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 })();
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;bottom:12px;right:12px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
