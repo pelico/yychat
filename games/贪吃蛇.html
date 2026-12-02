@@ -175,6 +175,9 @@ body {
     color: rgba(255,255,255,0.3);
     white-space: nowrap;
 }
+/* 死亡震屏 */
+@keyframes shakeS{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,3px)}50%{transform:translate(4px,-3px)}75%{transform:translate(-3px,1px)}}
+body.shake{animation:shakeS .3s ease}
 </style>
 </head>
 <body>
@@ -208,8 +211,54 @@ body {
     <div class="start-hint" id="overlayHint">按 回车 或点击 开始</div>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function() {
+    // ==== 音效工具（WebAudio 合成，无外部文件）====
+    var SFX = (function(){
+      var on = localStorage.getItem('yychat_sfx') !== 'off';
+      var ctx = null;
+      function tone(freq, dur, type, vol, when){
+        if(!on) return;
+        try{
+          ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+          if(ctx.state === 'suspended') ctx.resume();
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type||'sine'; o.frequency.value = freq;
+          g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+        }catch(e){}
+      }
+      return {
+        toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+        isOn: function(){ return on; },
+        click:   function(){ tone(600,0.06,'triangle',0.12); },
+        pop:     function(){ tone(880,0.05,'sine',0.12); },
+        correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+        wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+        win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+        lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+        tick:    function(){ tone(1000,0.03,'square',0.05); }
+      };
+    })();
+
+    function confetti(){
+      var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+      for(var i=0;i<24;i++){
+        var s = document.createElement('div');
+        s.textContent = emojis[i%emojis.length];
+        s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+        document.body.appendChild(s);
+        (function(el,dx,rot){
+          setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+          setTimeout(function(){ el.remove(); },2600);
+        })(s, Math.random()*200-100, Math.random()*720-360);
+      }
+    }
+
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     const scoreEl = document.getElementById('score');
@@ -244,7 +293,36 @@ body {
     // 游戏状态
     let snake, direction, nextDirection, food, score, speed, running, paused, gameOver;
     let gameLoop = null;
+    let combo = 0;
     const BASE_INTERVAL = 150; // 毫秒
+
+    // ==== 最佳成绩 ====
+    const BEST_KEY = 'yychat_best_snake';
+    let best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
+    function saveBest() {
+        if (score > best) { best = score; localStorage.setItem(BEST_KEY, String(best)); return true; }
+        return false;
+    }
+
+    // combo 飘字
+    function showFloat(text, cell) {
+        try {
+            var rect = canvas.getBoundingClientRect();
+            var el = document.createElement('div');
+            el.textContent = text;
+            el.style.cssText = 'position:fixed;z-index:99997;pointer-events:none;font-weight:bold;color:#ffd700;text-shadow:0 1px 3px rgba(0,0,0,.6);font-size:18px;transition:transform .9s ease-out,opacity .9s;left:' + Math.round(rect.left + (cell.x + 0.5) * rect.width / cols) + 'px;top:' + Math.round(rect.top + cell.y * rect.height / rows) + 'px;';
+            document.body.appendChild(el);
+            setTimeout(function(){ el.style.transform = 'translateY(-34px)'; el.style.opacity = '0'; }, 30);
+            setTimeout(function(){ el.remove(); }, 1000);
+        } catch(e) {}
+    }
+
+    // 死亡震屏
+    function shakeScreen() {
+        document.body.classList.remove('shake');
+        void document.body.offsetWidth;
+        document.body.classList.add('shake');
+    }
 
     function init() {
         const cx = Math.floor(cols / 2);
@@ -260,20 +338,28 @@ body {
         speed = 1;
         gameOver = false;
         paused = false;
+        combo = 0;
         scoreEl.textContent = '0';
         speedEl.textContent = '速度: 1';
         placeFood();
     }
 
     function placeFood() {
-        let pos;
-        do {
-            pos = {
-                x: Math.floor(Math.random() * cols),
-                y: Math.floor(Math.random() * rows)
-            };
-        } while (snake.some(s => s.x === pos.x && s.y === pos.y));
-        food = pos;
+        // 收集所有空格，避免棋盘占满时 do-while 死循环
+        var occupied = {};
+        snake.forEach(s => { occupied[s.x + ',' + s.y] = true; });
+        var empties = [];
+        for (var x = 0; x < cols; x++) {
+            for (var y = 0; y < rows; y++) {
+                if (!occupied[x + ',' + y]) empties.push({ x: x, y: y });
+            }
+        }
+        if (empties.length === 0) {
+            food = null;
+            winGame();
+            return;
+        }
+        food = empties[Math.floor(Math.random() * empties.length)];
     }
 
     function draw() {
@@ -377,17 +463,26 @@ body {
             return;
         }
 
-        // 碰自身检测
-        if (snake.some(s => s.x === head.x && s.y === head.y)) {
-            endGame();
-            return;
+        // 碰自身检测（尾格即将 pop，不算撞身，允许追尾巴）
+        // 注：食物不会出现在蛇身上，因此头=尾格时必然不进食，pop 后合法
+        for (let i = 0; i < snake.length - 1; i++) {
+            if (snake[i].x === head.x && snake[i].y === head.y) {
+                endGame();
+                return;
+            }
         }
 
         snake.unshift(head);
 
         // 吃食物
-        if (head.x === food.x && head.y === food.y) {
+        if (food && head.x === food.x && head.y === food.y) {
             score += 10;
+            combo++;
+            SFX.pop();
+            if (combo >= 3) {
+                score += 5;
+                showFloat('🔥 x' + combo + ' +5', head);
+            }
             scoreEl.textContent = score;
             // 每 50 分加速
             const newSpeed = Math.min(10, 1 + Math.floor(score / 50));
@@ -398,6 +493,7 @@ body {
                 gameLoop = setInterval(tick, BASE_INTERVAL - (speed - 1) * 12);
             }
             placeFood();
+            if (gameOver) return; // 棋盘占满触发胜利
         } else {
             snake.pop();
         }
@@ -410,6 +506,8 @@ body {
     }
 
     function startGame() {
+        clearInterval(gameLoop); // 关键：清除旧计时器，避免双 loop 越走越快
+        gameLoop = null;
         overlay.classList.add('hidden');
         finalScoreEl.classList.add('hidden');
         init();
@@ -421,14 +519,34 @@ body {
     function endGame() {
         gameOver = true;
         running = false;
+        combo = 0;
         clearInterval(gameLoop);
         gameLoop = null;
 
+        shakeScreen();
+        SFX.lose();
+        var isRecord = saveBest();
         overlayTitle.textContent = '游戏结束';
-        finalScoreEl.textContent = '最终得分: ' + score;
+        finalScoreEl.textContent = '最终得分: ' + score + ' · 🏆 最佳: ' + best + (isRecord ? ' 🎉 新纪录！' : '');
         finalScoreEl.classList.remove('hidden');
         overlayHint.textContent = '按 回车 重新开始';
         overlay.classList.remove('hidden');
+    }
+
+    function winGame() {
+        gameOver = true;
+        running = false;
+        clearInterval(gameLoop);
+        gameLoop = null;
+
+        var isRecord = saveBest();
+        overlayTitle.textContent = '🎉 你赢了！';
+        finalScoreEl.textContent = '最终得分: ' + score + ' · 🏆 最佳: ' + best + (isRecord ? ' 🎉 新纪录！' : '');
+        finalScoreEl.classList.remove('hidden');
+        overlayHint.textContent = '按 回车 重新开始';
+        overlay.classList.remove('hidden');
+        confetti();
+        SFX.win();
     }
 
     function togglePause() {
@@ -438,7 +556,7 @@ body {
         if (paused) {
             overlayTitle.textContent = '暂停';
             finalScoreEl.classList.add('hidden');
-            overlayHint.textContent = '按 空格 继续';
+            overlayHint.textContent = '点击 或 按 空格 继续';
             overlay.classList.remove('hidden');
         } else {
             overlay.classList.add('hidden');
@@ -447,11 +565,12 @@ body {
 
     function setDirection(dir) {
         if (!running || gameOver) return;
+        // 用 nextDirection 校验，避免同一帧内第二次按键被吞
         switch (dir) {
-            case 'up':    if (direction.y !== 1)  nextDirection = { x: 0, y: -1 }; break;
-            case 'down':  if (direction.y !== -1) nextDirection = { x: 0, y: 1 };  break;
-            case 'left':  if (direction.x !== 1)  nextDirection = { x: -1, y: 0 }; break;
-            case 'right': if (direction.x !== -1) nextDirection = { x: 1, y: 0 };  break;
+            case 'up':    if (nextDirection.y !== 1)  nextDirection = { x: 0, y: -1 }; break;
+            case 'down':  if (nextDirection.y !== -1) nextDirection = { x: 0, y: 1 };  break;
+            case 'left':  if (nextDirection.x !== 1)  nextDirection = { x: -1, y: 0 }; break;
+            case 'right': if (nextDirection.x !== -1) nextDirection = { x: 1, y: 0 };  break;
         }
     }
 
@@ -519,13 +638,21 @@ body {
     init();
     draw();
 
-    // Overlay click to start or restart
+    // Overlay click: 暂停时=恢复游戏；未开始/结束时=开始
     overlay.addEventListener('click', function(e) {
         if (!overlay.classList.contains('hidden')) {
             e.preventDefault();
-            startGame();
+            if (paused) {
+                togglePause();
+            } else if (!running || gameOver) {
+                startGame();
+            }
         }
     });
+
+    // 静音按钮
+    var sfxBtn = document.getElementById('sfxBtn');
+    if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
     })();
 </script>
 </body>
