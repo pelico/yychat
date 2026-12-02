@@ -237,8 +237,54 @@ body {
     <div class="hint">按 回车 重新开始</div>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function() {
+    // ==== 音效工具（WebAudio 合成，无外部文件）====
+    var SFX = (function(){
+        var on = localStorage.getItem('yychat_sfx') !== 'off';
+        var ctx = null;
+        function tone(freq, dur, type, vol, when){
+            if(!on) return;
+            try{
+                ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+                if(ctx.state === 'suspended') ctx.resume();
+                var o = ctx.createOscillator(), g = ctx.createGain();
+                o.type = type||'sine'; o.frequency.value = freq;
+                g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+                g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+                o.connect(g); g.connect(ctx.destination);
+                o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+            }catch(e){}
+        }
+        return {
+            toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+            isOn: function(){ return on; },
+            click:   function(){ tone(600,0.06,'triangle',0.12); },
+            pop:     function(){ tone(880,0.05,'sine',0.12); },
+            correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+            wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+            win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+            lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+            tick:    function(){ tone(1000,0.03,'square',0.05); }
+        };
+    })();
+
+    function confetti(){
+        var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+        for(var i=0;i<24;i++){
+            var s = document.createElement('div');
+            s.textContent = emojis[i%emojis.length];
+            s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+            document.body.appendChild(s);
+            (function(el,dx,rot){
+                setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+                setTimeout(function(){ el.remove(); },2600);
+            })(s, Math.random()*200-100, Math.random()*720-360);
+        }
+    }
+
     var canvas = document.getElementById('game-canvas');
     var ctx = canvas.getContext('2d');
     var levelNumEl = document.getElementById('levelNum');
@@ -422,7 +468,7 @@ body {
                     case '@': row.push(0); playerPos = {r:r, c:c}; break; // 玩家
                     case '+': row.push(2); targets.push({r:r, c:c}); playerPos = {r:r, c:c}; break; // 玩家在目标
                     case '*': row.push(6); targets.push({r:r, c:c}); break; // 箱子在目标
-                    default: row.push(0); break; // 地板
+                    default: row.push(c < levelData[r].length ? 0 : -1); break; // 地板；补齐格=虚空(-1)
                 }
             }
             grid.push(row);
@@ -461,6 +507,9 @@ body {
                 var x = c * cellSize;
                 var y = r * cellSize;
                 var val = grid[r][c];
+
+                // 虚空格（补齐出来的地图外区域）不渲染
+                if (val === -1) continue;
 
                 // 地板
                 if (val !== 1) {
@@ -560,14 +609,14 @@ body {
         var nc = playerPos.c + dc;
 
         if (nr < 0 || nr >= gridRows || nc < 0 || nc >= gridCols) return false;
-        if (grid[nr][nc] === 1) return false; // 墙
+        if (grid[nr][nc] === 1 || grid[nr][nc] === -1) return false; // 墙/虚空
 
         // 箱子
         if (grid[nr][nc] === 3 || grid[nr][nc] === 6) {
             var boxNr = nr + dr;
             var boxNc = nc + dc;
             if (boxNr < 0 || boxNr >= gridRows || boxNc < 0 || boxNc >= gridCols) return false;
-            if (grid[boxNr][boxNc] === 1) return false; // 墙
+            if (grid[boxNr][boxNc] === 1 || grid[boxNr][boxNc] === -1) return false; // 墙/虚空
             if (grid[boxNr][boxNc] === 3 || grid[boxNr][boxNc] === 6) return false; // 另一个箱子
 
             // 推箱子
@@ -575,12 +624,14 @@ body {
             grid[nr][nc] = isTarget(nr, nc) ? 2 : 0;
             pushes++;
             pushCountEl.textContent = pushes;
+            SFX.pop(); // 推箱音效
         }
 
         playerPos.r = nr;
         playerPos.c = nc;
         moves++;
         moveCountEl.textContent = moves;
+        SFX.tick(); // 移动音效
         draw();
         checkWin();
         return true;
@@ -594,7 +645,19 @@ body {
         }
         // 赢了
         playing = false;
-        winStats.textContent = moves + ' 步，推了 ' + pushes + ' 次';
+        SFX.win();
+        confetti();
+        // 最佳记录（按难度+关卡，记最少步数）
+        var bestKey = 'yychat_best_sokoban_' + difficulty + '_' + (currentLevelIndex + 1);
+        var best = parseInt(localStorage.getItem(bestKey) || '0', 10);
+        var isRecord = !best || moves < best;
+        if (isRecord) { best = moves; localStorage.setItem(bestKey, String(best)); }
+        // 星级（按步数相对目标数）
+        var tCount = targets.length;
+        var stars = moves <= tCount * 3 + 4 ? '⭐⭐⭐' : (moves <= tCount * 6 + 8 ? '⭐⭐☆' : '⭐☆☆');
+        winStats.innerHTML = '<div style="font-size:clamp(24px,5vw,40px)">' + stars + '</div>' +
+            moves + ' 步，推了 ' + pushes + ' 次<br>' +
+            '<span style="font-size:clamp(13px,2.2vw,18px);color:#ffd700">🏆 最佳：' + best + ' 步' + (isRecord ? ' · 🎉 新纪录！' : '') + '</span>';
         winOverlay.classList.remove('hidden');
     }
 
@@ -637,6 +700,7 @@ body {
 
     function resetLevel() {
         if (!playing) return;
+        SFX.click(); // 重开音效
         loadLevel();
     }
 
@@ -702,7 +766,7 @@ body {
             var map = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] };
             if (map[dir]) tryMove(map[dir][0], map[dir][1]);
         }
-        btn.addEventListener('touchstart', function(e) { e.preventDefault(); handleDir(); });
+        btn.addEventListener('touchstart', function(e) { e.preventDefault(); handleDir(); }, {passive:false});
         btn.addEventListener('click', function(e) { e.preventDefault(); handleDir(); });
     });
 
@@ -748,6 +812,10 @@ body {
       else startGame();
     });
   });
+
+    // 静音按钮
+    var sfxBtn = document.getElementById('sfxBtn');
+    if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
     })();
 </script>
 </body>
