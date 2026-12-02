@@ -105,8 +105,54 @@ body.shake{animation:shake .18s ease}
   <button class="start-btn" id="startBtn">开始游戏</button>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function(){
+  // ==== 音效工具（WebAudio 合成，无外部文件）====
+  var SFX = (function(){
+    var on = localStorage.getItem('yychat_sfx') !== 'off';
+    var ctx = null;
+    function tone(freq, dur, type, vol, when){
+      if(!on) return;
+      try{
+        ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+        if(ctx.state === 'suspended') ctx.resume();
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type||'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+      }catch(e){}
+    }
+    return {
+      toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+      isOn: function(){ return on; },
+      click:   function(){ tone(600,0.06,'triangle',0.12); },
+      pop:     function(){ tone(880,0.05,'sine',0.12); },
+      correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+      wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+      win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+      lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+      tick:    function(){ tone(1000,0.03,'square',0.05); }
+    };
+  })();
+
+  function confetti(){
+    var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+    for(var i=0;i<24;i++){
+      var s = document.createElement('div');
+      s.textContent = emojis[i%emojis.length];
+      s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+      document.body.appendChild(s);
+      (function(el,dx,rot){
+        setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+        setTimeout(function(){ el.remove(); },2600);
+      })(s, Math.random()*200-100, Math.random()*720-360);
+    }
+  }
+
   var overlay = document.getElementById('overlay');
   var olTitle = document.getElementById('olTitle');
   var olSub = document.getElementById('olSub');
@@ -299,6 +345,7 @@ body.shake{animation:shake .18s ease}
 
     if (hole.active) {
       // Hit!
+      SFX.pop();
       hole.el.classList.remove('active');
       hole.el.classList.add('whacked');
       var gained = 10 + combo * 2;
@@ -328,9 +375,11 @@ body.shake{animation:shake .18s ease}
       document.body.classList.add('shake');
 
       hideMole(idx, true);
-      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 400);
+      // 250ms 后移除 whacked，避免困难档（400ms 间隔）新地鼠被遮挡
+      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 250);
     } else {
       // Miss
+      SFX.click();
       hole.el.classList.add('miss');
       combo = 0;
       comboEl.textContent = combo;
@@ -356,9 +405,22 @@ body.shake{animation:shake .18s ease}
     else if (score >= 50) msg = '不错哦！继续加油！';
     else msg = '慢慢来，多练练就好了！';
 
+    // 按成绩给结束音效 + 最高分持久化
+    if (score >= 100) {
+      SFX.win();
+      if (score >= 200) confetti();
+    } else {
+      SFX.lose();
+    }
+    var BEST_KEY = 'yychat_best_whack';
+    var prevBest = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
+    var isRecord = score > prevBest;
+    if (isRecord) localStorage.setItem(BEST_KEY, String(score));
+    var bestVal = Math.max(prevBest, score);
+
     setTimeout(function(){
       olTitle.innerHTML = '<span class="result-emoji">' + stars + '</span><br>时间到！';
-      olSub.textContent = '得分 ' + score + ' · 最高连击 ' + maxCombo + ' — ' + msg;
+      olSub.textContent = '得分 ' + score + ' · 最高连击 ' + maxCombo + ' · 🏆 最佳 ' + bestVal + (isRecord ? ' 🎉 新纪录！' : '') + ' — ' + msg;
       olHint.textContent = '回车 再来一局 · 空格 换难度';
       diffRow.style.display = 'none';
       infoBar.style.visibility = 'hidden';
@@ -480,6 +542,10 @@ body.shake{animation:shake .18s ease}
       startCountdown();
     }
   }, {passive:false});
+
+  // 静音按钮
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 
   showMenu();
 
