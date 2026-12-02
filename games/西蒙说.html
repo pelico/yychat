@@ -93,9 +93,13 @@ body.shake{animation:shake .3s ease}
     <div class="score-big" id="endRound">0</div>
     <div class="score-label">轮</div>
   </div>
+  <div id="endStars" style="font-size:clamp(26px,5vw,40px);margin:4px 0"></div>
+  <p id="endBest" style="color:#ffd700"></p>
   <div class="hint">按 回车 或点击 再来一局</div>
   <button class="start-btn" id="restartBtn">再来一局</button>
 </div>
+
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 
 <script>
 (function() {
@@ -111,6 +115,8 @@ body.shake{animation:shake .3s ease}
   var startBtn = document.getElementById('startBtn');
   var restartBtn = document.getElementById('restartBtn');
   var endRoundEl = document.getElementById('endRound');
+  var endStarsEl = document.getElementById('endStars');
+  var endBestEl = document.getElementById('endBest');
 
   var COLORS = ['green', 'red', 'yellow', 'blue'];
   var state = 'menu'; // menu / showing / playing / over
@@ -119,11 +125,16 @@ body.shake{animation:shake .3s ease}
   var playerIdx = 0;
   var round = 0;
   var showingTimer = null;
+  var roundTimer = null; // 轮间 nextRound 的定时器
   var inputLocked = false; // 播放过程中禁止点击
+
+  // 音效开关（KIT 统一 key，保留原有音阶蜂鸣）
+  var sfxOn = localStorage.getItem('yychat_sfx') !== 'off';
 
   // 音频（可选，失败也 silently 忽略）
   var audioCtx = null;
   function beep(freq, dur) {
+    if (!sfxOn) return;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       var osc = audioCtx.createOscillator();
@@ -178,9 +189,11 @@ body.shake{animation:shake .3s ease}
     var cp = diffParam(difficulty);
     setStatus('<span class="turn">👀 看仔细...</span>');
     for (var i = 0; i < sequence.length; i++) {
+      if (state !== 'showing') return; // gameOver 后中止，不再复活
       await flash(sequence[i], cp.showMs);
       await new Promise(function(r) { showingTimer = setTimeout(r, cp.gapMs); });
     }
+    if (state !== 'showing') return; // 循环结束前再次确认
     state = 'playing';
     inputLocked = false;
     playerIdx = 0;
@@ -216,10 +229,15 @@ body.shake{animation:shake .3s ease}
   function gameOver() {
     state = 'over';
     inputLocked = true;
+    // 清除轮间定时器，防止 gameOver 后 nextRound 复活
+    if (roundTimer) { clearTimeout(roundTimer); roundTimer = null; }
     saveBest(round);
     refreshBest();
     beep(180, 0.35);
     endRoundEl.textContent = round;
+    // 星级（按达到轮数）
+    endStarsEl.textContent = round >= 12 ? '⭐⭐⭐' : (round >= 7 ? '⭐⭐☆' : '⭐☆☆');
+    endBestEl.textContent = '🏆 最佳：' + getBest() + ' 轮';
     endOverlay.classList.remove('hidden');
     setStatus('游戏结束');
     // —— 结束时震屏 ——
@@ -257,7 +275,7 @@ body.shake{animation:shake .3s ease}
         setStatus('<span class="turn">✅ 完美！</span> 准备下一轮...');
         inputLocked = true;
         spawnConfetti(10); // —— 过一轮撒点彩带 ——
-        setTimeout(nextRound, 700);
+        roundTimer = setTimeout(nextRound, 700);
       } else {
         setStatus('<span class="turn">👆</span> 点出第 ' + (playerIdx + 1) + ' / ' + sequence.length + ' 个');
       }
@@ -329,6 +347,7 @@ body.shake{animation:shake .3s ease}
   });
   overlay.addEventListener('click', function(e) {
     if (e.target.classList.contains('diff-btn')) return;
+    if (e.target.classList.contains('start-btn')) return; // startBtn 自己处理，避免双开局
     if (!overlay.classList.contains('hidden')) { overlay.classList.add('hidden'); startGame(); }
   });
   endOverlay.addEventListener('click', function(e) {
@@ -340,6 +359,17 @@ body.shake{animation:shake .3s ease}
   refreshBest();
   // 禁止按钮选择态颜色
   pads.forEach(function(p) { p.style.userSelect = 'none'; });
+
+  // 静音按钮（复用 KIT 的 yychat_sfx 开关，保留原有音阶蜂鸣）
+  var sfxBtn = document.getElementById('sfxBtn');
+  if (sfxBtn) {
+    sfxBtn.textContent = sfxOn ? '🔊' : '🔇';
+    sfxBtn.addEventListener('click', function() {
+      sfxOn = !sfxOn;
+      localStorage.setItem('yychat_sfx', sfxOn ? 'on' : 'off');
+      sfxBtn.textContent = sfxOn ? '🔊' : '🔇';
+    });
+  }
 })();
 </script>
 </body>
