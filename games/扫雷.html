@@ -61,6 +61,10 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .cell.flagged{animation:flagPop .25s ease}
 @keyframes flagPop{0%{transform:scale(0)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
 
+/* —— 动效：旗数超限拒绝闪烁 —— */
+.counter.deny{animation:denyFlash .4s ease}
+@keyframes denyFlash{0%,100%{background:#0f0f1f}50%{background:#e74c3c}}
+
 /* —— 动效：踩雷震屏 —— */
 body.shake{animation:shake .35s ease}
 @keyframes shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-6px,3px)}30%{transform:translate(6px,-3px)}45%{transform:translate(-4px,2px)}60%{transform:translate(4px,-2px)}75%{transform:translate(-2px,1px)}}
@@ -91,6 +95,7 @@ body.shake{animation:shake .35s ease}
     <button class="diff-btn" data-diff="hard">困难 30×16</button>
   </div>
   <div class="hint">按 回车 或点击 开始游戏</div>
+  <p class="hint" id="menuBest"></p>
   <button class="start-btn" id="startBtn">开始游戏</button>
 </div>
 
@@ -101,12 +106,46 @@ body.shake{animation:shake .35s ease}
     <div class="score-big" id="endIcon">🏆</div>
     <div class="score-label" id="endMsg">用了 0 秒</div>
   </div>
+  <div id="endStars" style="font-size:clamp(26px,5vw,44px);margin:2px 0 6px"></div>
+  <p id="endBest"></p>
   <div class="hint">按 回车 或点击 再来一局</div>
   <button class="start-btn" id="restartBtn">再来一局</button>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function() {
+  // ==== 音效工具（WebAudio 合成，无外部文件）====
+  var SFX = (function(){
+    var on = localStorage.getItem('yychat_sfx') !== 'off';
+    var ctx = null;
+    function tone(freq, dur, type, vol, when){
+      if(!on) return;
+      try{
+        ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+        if(ctx.state === 'suspended') ctx.resume();
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type||'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+      }catch(e){}
+    }
+    return {
+      toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+      isOn: function(){ return on; },
+      click:   function(){ tone(600,0.06,'triangle',0.12); },
+      pop:     function(){ tone(880,0.05,'sine',0.12); },
+      correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+      wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+      win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+      lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+      tick:    function(){ tone(1000,0.03,'square',0.05); }
+    };
+  })();
+
   var boardEl = document.getElementById('board');
   var flagLeftEl = document.getElementById('flagLeft');
   var timerEl = document.getElementById('timer');
@@ -120,6 +159,9 @@ body.shake{animation:shake .35s ease}
   var endTitle = document.getElementById('endTitle');
   var endMsg = document.getElementById('endMsg');
   var endIcon = document.getElementById('endIcon');
+  var endStars = document.getElementById('endStars');
+  var endBest = document.getElementById('endBest');
+  var menuBest = document.getElementById('menuBest');
 
   var state = 'menu'; // menu / playing / over-win / over-lose
   var difficulty = 'easy';
@@ -300,6 +342,15 @@ body.shake{animation:shake .35s ease}
     state = win ? 'over-win' : 'over-lose';
     stopTimer();
     smiley.textContent = win ? '😎' : '😵';
+    if (win) SFX.win(); else SFX.lose();
+    // 星级：胜利且旗全部标对 = 3⭐，胜利 = 2⭐，失败 = 0⭐
+    var stars = 0;
+    if (win) {
+      var wrongFlags = 0;
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++)
+        if (flagged[r][c] && board[r][c] !== -1) wrongFlags++;
+      stars = (wrongFlags === 0 && flagCount === mines) ? 3 : 2;
+    }
     // 揭示所有雷
     for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
       if (board[r][c] === -1) revealed[r][c] = true;
@@ -318,11 +369,20 @@ body.shake{animation:shake .35s ease}
         endTitle.textContent = '🎉 胜利！';
         endIcon.textContent = '🏆';
         endMsg.textContent = '用时 ' + timer + ' 秒';
+        endStars.textContent = '★★★'.slice(0, stars) + '☆☆☆'.slice(0, 3 - stars);
+        // 最佳记录（按难度分存，记最短用时）
+        var bestKey = 'yychat_best_mines_' + difficulty;
+        var best = parseInt(localStorage.getItem(bestKey) || '0', 10);
+        var isNew = !best || timer < best;
+        if (isNew) { best = timer; localStorage.setItem(bestKey, String(best)); }
+        endBest.textContent = '🏆 最佳：' + best + ' 秒' + (isNew ? '　🎉 新纪录！' : '');
         spawnConfetti(20); // —— 胜利彩带 ——
       } else {
         endTitle.textContent = '💥 Game Over';
         endIcon.textContent = '💣';
         endMsg.textContent = '踩雷了！用时 ' + timer + ' 秒';
+        endStars.textContent = '';
+        endBest.textContent = '';
       }
       endOverlay.classList.remove('hidden');
     }, 350);
@@ -358,6 +418,7 @@ body.shake{animation:shake .35s ease}
   boardEl.addEventListener('contextmenu', function(e) { e.preventDefault(); });
   boardEl.addEventListener('click', function(e) {
     if (state !== 'playing') return;
+    if (pressFired) { pressFired = false; return; } // 触屏长按已标旗，吞掉紧随的 click
     var info = cellFromPoint(e);
     if (!info) return;
     var r = info.r, c = info.c;
@@ -370,14 +431,16 @@ body.shake{animation:shake .35s ease}
     if (revealed[r][c]) chord(r, c);
     else reveal(r, c);
     render();
+    if (state === 'playing') SFX.tick();
     if (state === 'playing') checkWin();
   });
 
-  // 右键长按标旗（移动端 fallback）
+  // 触屏/笔 长按标旗（鼠标左键长按不标旗；右键由下方 mousedown 处理）
   var pressTimer = null, pressFired = false;
   boardEl.addEventListener('pointerdown', function(e) {
     if (state !== 'playing') return;
     if (e.button === 2) return; // 右键浏览器自身已处理
+    if (e.pointerType === 'mouse') return; // 鼠标左键长按不应插旗
     var info = cellFromPoint(e); if (!info) return;
     pressFired = false;
     pressTimer = setTimeout(function() {
@@ -405,15 +468,30 @@ body.shake{animation:shake .35s ease}
   function toggleFlag(r, c) {
     if (revealed[r][c]) return;
     if (firstClick) return; // 未开始游戏
+    if (!flagged[r][c] && flagCount >= mines) {
+      // 旗数已达雷数上限，拒绝插旗
+      var counter = flagLeftEl.parentElement;
+      counter.classList.remove('deny'); void counter.offsetWidth; counter.classList.add('deny');
+      SFX.wrong();
+      return;
+    }
     flagged[r][c] = !flagged[r][c];
     flagCount += flagged[r][c] ? 1 : -1;
+    if (flagged[r][c]) SFX.pop();
     render();
+  }
+
+  var DIFF_NAMES = { easy: '简单', normal: '普通', hard: '困难' };
+  function updateMenuBest() {
+    var b = parseInt(localStorage.getItem('yychat_best_mines_' + difficulty) || '0', 10);
+    menuBest.textContent = b ? '🏆 ' + DIFF_NAMES[difficulty] + '最佳：' + b + ' 秒' : '';
   }
 
   diffBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
       diffBtns.forEach(function(b) { b.classList.toggle('active', b === btn); });
       difficulty = btn.getAttribute('data-diff');
+      updateMenuBest();
     });
   });
   startBtn.addEventListener('click', function() { overlay.classList.add('hidden'); startGame(); });
@@ -442,6 +520,11 @@ body.shake{animation:shake .35s ease}
   buildEmpty();
   setSize();
   render();
+  updateMenuBest();
+
+  // 静音按钮
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 })();
 </script>
 </body>
