@@ -236,6 +236,36 @@ body {
 </div>
 
 <script>
+// ==== 音效工具（WebAudio 合成，无外部文件）====
+var SFX = (function(){
+  var on = localStorage.getItem('yychat_sfx') !== 'off';
+  var ctx = null;
+  function tone(freq, dur, type, vol, when){
+    if(!on) return;
+    try{
+      ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state === 'suspended') ctx.resume();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+    }catch(e){}
+  }
+  return {
+    toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+    isOn: function(){ return on; },
+    click:   function(){ tone(600,0.06,'triangle',0.12); },
+    pop:     function(){ tone(880,0.05,'sine',0.12); },
+    correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+    wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+    win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+    lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+    tick:    function(){ tone(1000,0.03,'square',0.05); },
+    chain:   function(n){ tone(600 + Math.min(n,8)*120, 0.08, 'square', 0.12); }
+  };
+})();
 (function() {
     var canvas = document.getElementById('game-canvas');
     var ctx = canvas.getContext('2d');
@@ -430,13 +460,81 @@ body {
         }
     }
 
+    // —— 死局检测：枚举相邻交换后是否有匹配 ——
+    function hasMoves() {
+        for (var r = 0; r < gridSize; r++) {
+            for (var c = 0; c < gridSize; c++) {
+                if (c + 1 < gridSize) {
+                    swap(r, c, r, c + 1);
+                    var ok = findMatches().length > 0;
+                    swap(r, c, r, c + 1);
+                    if (ok) return true;
+                }
+                if (r + 1 < gridSize) {
+                    swap(r, c, r + 1, c);
+                    var ok2 = findMatches().length > 0;
+                    swap(r, c, r + 1, c);
+                    if (ok2) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // —— 重洗：防初始三连且必须保证有解，重试上限后强制注入一个匹配 ——
+    function reshuffleBoard() {
+        var fruits = [];
+        for (var r = 0; r < gridSize; r++) {
+            for (var c = 0; c < gridSize; c++) {
+                fruits.push(board[r][c]);
+            }
+        }
+        var safety = 0;
+        do {
+            for (var i = fruits.length - 1; i > 0; i--) {
+                var j = Math.floor(Math.random() * (i + 1));
+                var t = fruits[i]; fruits[i] = fruits[j]; fruits[j] = t;
+            }
+            var k = 0;
+            for (var r2 = 0; r2 < gridSize; r2++) {
+                for (var c2 = 0; c2 < gridSize; c2++) {
+                    board[r2][c2] = fruits[k++];
+                }
+            }
+            safety++;
+        } while ((findMatches().length > 0 || !hasMoves()) && safety < 200);
+        if (findMatches().length > 0 || !hasMoves()) {
+            // 强制注入一个匹配（最后一行前三个设为同种水果）
+            var f = board[gridSize - 1][gridSize - 1];
+            board[gridSize - 1][0] = f;
+            board[gridSize - 1][1] = f;
+            board[gridSize - 1][2] = f;
+        }
+        draw();
+        processBoard();
+    }
+
+    function showShuffleMsg() {
+        var el = document.createElement('div');
+        el.textContent = '🔄 无可消除，自动洗牌';
+        el.style.cssText = 'position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:20;pointer-events:none;font-size:clamp(16px,3vw,24px);font-weight:bold;color:#4ecca3;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:10px';
+        document.body.appendChild(el);
+        setTimeout(function(){ el.remove(); }, 1200);
+    }
+
     function processBoard() {
+        if (!playing) return; // 结算后不再处理级联
         var matches = findMatches();
         if (matches.length === 0) {
             combo = 0;
             comboEl.textContent = '0';
             animating = false;
             draw();
+            // —— 棋盘稳定后检测死局 ——
+            if (playing && !hasMoves()) {
+                showShuffleMsg();
+                reshuffleBoard();
+            }
             return;
         }
 
@@ -445,6 +543,7 @@ body {
         var points = matches.length * 10 * combo;
         score += points;
         scoreEl.textContent = score;
+        if (combo === 1) SFX.correct(); else SFX.chain(combo);
 
         removeMatches(matches);
         draw();
@@ -515,6 +614,7 @@ body {
             trySwap();
             return;
         } else {
+            SFX.click();
             selectedR = cursorR;
             selectedC = cursorC;
         }
@@ -541,17 +641,42 @@ body {
         }
     }
 
+    // ==== 彩带庆祝 ====
+    function confetti(){
+        var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+        for(var i=0;i<24;i++){
+            var s = document.createElement('div');
+            s.textContent = emojis[i%emojis.length];
+            s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+            document.body.appendChild(s);
+            (function(el,dx,rot){
+                setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+                setTimeout(function(){ el.remove(); },2600);
+            })(s, Math.random()*200-100, Math.random()*720-360);
+        }
+    }
+
     function endGame() {
-        playing = false;
+        playing = false; // 停止级联与后续加分
         stopTimer();
         var starCount = score >= 500 ? 3 : score >= 200 ? 2 : score >= 50 ? 1 : 0;
         var starStr = '';
         for (var i = 0; i < 3; i++) {
             starStr += i < starCount ? '★' : '☆';
         }
+        // —— 最佳记录：按难度分存最高分 ——
+        var bestKey = 'yychat_best_match3_' + difficulty;
+        var best = parseInt(localStorage.getItem(bestKey)) || 0;
+        var newRec = '';
+        if (score > best) {
+            best = score;
+            localStorage.setItem(bestKey, String(best));
+            newRec = ' 🎉 新纪录！';
+        }
         endStars.textContent = starStr;
-        endStats.textContent = '得分 ' + score;
+        endStats.innerHTML = '得分 ' + score + '<br>🏆 最佳：' + best + newRec;
         endOverlay.classList.remove('hidden');
+        if (starCount >= 1) { SFX.win(); confetti(); } else { SFX.lose(); }
     }
 
     function startGame() {
@@ -572,9 +697,9 @@ body {
 
         calcSize();
         initBoard();
-        // 确保初始没有匹配
+        // 确保初始没有匹配且有可行交换
         var safety = 0;
-        while (findMatches().length > 0 && safety < 100) {
+        while ((findMatches().length > 0 || !hasMoves()) && safety < 100) {
             initBoard();
             safety++;
         }
@@ -673,7 +798,12 @@ body {
       else startGame();
     });
   });
+  // —— 静音按钮 ——
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
+
     })();
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
