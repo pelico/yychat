@@ -89,12 +89,61 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     <div class="score-big" id="endScore">0</div>
     <div class="score-label">最终得分</div>
   </div>
+  <p id="endBest" style="font-size:clamp(14px,2.5vw,20px);color:#ffd700"></p>
   <div class="hint">按 回车 或点击 再来一局</div>
   <button class="start-btn" id="restartBtn">再来一局</button>
+  <button class="start-btn" id="continueBtn" style="display:none;background:rgba(78,204,163,.15);color:#4ecca3;border:2px solid #4ecca3;box-shadow:none;margin-top:10px">继续游戏</button>
+  <button class="start-btn" id="backMenuBtn" style="background:rgba(255,255,255,.12);color:#fff;box-shadow:none;margin-top:10px">换阶数</button>
 </div>
+
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 
 <script>
 (function() {
+  // ==== 音效工具（WebAudio 合成，无外部文件）====
+  var SFX = (function(){
+    var on = localStorage.getItem('yychat_sfx') !== 'off';
+    var ctx = null;
+    function tone(freq, dur, type, vol, when){
+      if(!on) return;
+      try{
+        ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+        if(ctx.state === 'suspended') ctx.resume();
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type||'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+      }catch(e){}
+    }
+    return {
+      toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+      isOn: function(){ return on; },
+      click:   function(){ tone(600,0.06,'triangle',0.12); },
+      pop:     function(){ tone(880,0.05,'sine',0.12); },
+      correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+      wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+      win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+      lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+      tick:    function(){ tone(1000,0.03,'square',0.05); }
+    };
+  })();
+
+  function confetti(){
+    var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+    for(var i=0;i<24;i++){
+      var s = document.createElement('div');
+      s.textContent = emojis[i%emojis.length];
+      s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+      document.body.appendChild(s);
+      (function(el,dx,rot){
+        setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+        setTimeout(function(){ el.remove(); },2600);
+      })(s, Math.random()*200-100, Math.random()*720-360);
+    }
+  }
+
   var bgGrid = document.getElementById('bgGrid');
   var tilesEl = document.getElementById('tiles');
   var scoreEl = document.getElementById('score');
@@ -107,6 +156,9 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   var restartBtn = document.getElementById('restartBtn');
   var endTitle = document.getElementById('endTitle');
   var endScore = document.getElementById('endScore');
+  var endBest = document.getElementById('endBest');
+  var continueBtn = document.getElementById('continueBtn');
+  var backMenuBtn = document.getElementById('backMenuBtn');
 
   var state = 'menu'; // menu / playing / over / win
   var size = 4;
@@ -114,16 +166,19 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   var score = 0;
   var best = 0;
   var won2048 = false;
+  var wonFlag = false;   // 结束面板当前是否为达成 2048 的胜利态
+  var beatRecord = false;
   var inputLocked = false;
 
-  function keyBest() { return '2048-best-' + size; }
+  // KIT 统一 key：yychat_best_2048_<阶数>，兼容读取旧 key '2048-best-<阶数>'
+  function keyBest() { return 'yychat_best_2048_' + size; }
 
   function loadBest() {
-    best = parseInt(localStorage.getItem(keyBest()) || '0', 10);
+    best = parseInt(localStorage.getItem(keyBest()) || localStorage.getItem('2048-best-' + size) || '0', 10);
     bestEl.textContent = best;
   }
   function saveBest() {
-    if (score > best) { best = score; localStorage.setItem(keyBest(), String(best)); bestEl.textContent = best; }
+    if (score > best) { best = score; localStorage.setItem(keyBest(), String(best)); bestEl.textContent = best; beatRecord = true; }
   }
 
   function buildBg() {
@@ -148,18 +203,22 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     }
     score = 0;
     won2048 = false;
+    wonFlag = false;
+    beatRecord = false;
     scoreEl.textContent = '0';
-    addRandomTile();
-    addRandomTile();
+    var spawnCells = [];
+    var t = addRandomTile(); if (t) spawnCells.push(t[0] + ',' + t[1]);
+    t = addRandomTile(); if (t) spawnCells.push(t[0] + ',' + t[1]);
     state = 'playing';
-    render();
+    render(spawnCells, []);
   }
 
-  function render(spawnList) {
+  function render(spawnList, mergedList) {
     tilesEl.innerHTML = '';
-    spawnList = spawnList || [];
     var spawnSet = {};
-    spawnList.forEach(function(k) { spawnSet[k] = true; });
+    var mergedSet = {};
+    (spawnList || []).forEach(function(k) { spawnSet[k] = true; });
+    (mergedList || []).forEach(function(k) { mergedSet[k] = true; });
     for (var r = 0; r < size; r++) for (var c = 0; c < size; c++) {
       if (grid[r][c] === 0) continue;
       var div = document.createElement('div');
@@ -167,6 +226,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
       div.dataset.v = grid[r][c];
       div.textContent = grid[r][c];
       if (spawnSet[r + ',' + c]) div.classList.add('spawn');
+      else if (mergedSet[r + ',' + c]) div.classList.add('merged');
       tilesEl.appendChild(div);
     }
     scoreEl.textContent = score;
@@ -177,11 +237,11 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     for (var r = 0; r < size; r++) for (var c = 0; c < size; c++) {
       if (grid[r][c] === 0) empties.push([r, c]);
     }
-    if (empties.length === 0) return false;
+    if (empties.length === 0) return null;
     var idx = Math.floor(Math.random() * empties.length);
     var rc = empties[idx];
     grid[rc[0]][rc[1]] = Math.random() < 0.9 ? 2 : 4;
-    return true;
+    return rc;
   }
 
   // 将一行向左合并一次（核心算法）
@@ -231,10 +291,12 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     for (var i = 0; i < rotations; i++) g = rotateCW(g);
 
     var changed = false;
+    var mergedCells = []; // 旋转视角下的合并格坐标
     for (var r = 0; r < size; r++) {
       var before = g[r].slice();
       var res = slideLeft(before);
       g[r] = res.row;
+      res.merged.forEach(function(c) { mergedCells.push([r, c]); });
       if (!changed) {
         for (var c = 0; c < size; c++) if (before[c] !== g[r][c]) { changed = true; break; }
       }
@@ -243,23 +305,59 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 
     if (!changed) return false;
 
+    // 把旋转视角坐标映射回原始棋盘坐标：
+    // rotateCW 1 次映射 original(i,j)->(j,n-1-i)，按 rotations 次数求逆映射
+    var mergedOrig = mergedCells.map(function(cell) {
+      var a = cell[0], b = cell[1];
+      if (rotations === 0) return a + ',' + b;
+      if (rotations === 1) return (size - 1 - b) + ',' + a;
+      if (rotations === 2) return (size - 1 - a) + ',' + (size - 1 - b);
+      return b + ',' + (size - 1 - a);
+    });
+
     grid = g;
     saveBest();
-    addRandomTile();
-    render();
+    var sp = addRandomTile();
+    var spawnCells = sp ? [sp[0] + ',' + sp[1]] : [];
+    if (mergedCells.length > 0) SFX.pop();
+    render(spawnCells, mergedOrig);
+
     // 检查状态
     if (won2048 && state === 'playing') {
-      // 达到 2048 可选继续玩 — 这里设为提示但不阻止
+      // 达成 2048：胜利提示 + confetti + SFX.win，可继续游戏
+      state = 'win';
+      wonFlag = true;
+      SFX.win();
+      confetti();
+      setTimeout(function() {
+        endTitle.textContent = '🎉 达成 2048！';
+        endScore.textContent = score;
+        endBest.textContent = '🏆 最佳: ' + best + (beatRecord ? ' · 🎉 新纪录！' : '');
+        continueBtn.style.display = 'inline-block';
+        endOverlay.classList.remove('hidden');
+      }, 220);
+      return true;
     }
     if (!canMove()) {
       state = 'over';
+      SFX.lose();
       setTimeout(function() {
         endTitle.textContent = '💪 继续加油';
         endScore.textContent = score;
+        endBest.textContent = '🏆 最佳: ' + best + (beatRecord ? ' · 🎉 新纪录！' : '');
+        continueBtn.style.display = 'none';
         endOverlay.classList.remove('hidden');
       }, 220);
     }
     return true;
+  }
+
+  function continueGame() {
+    endOverlay.classList.add('hidden');
+    continueBtn.style.display = 'none';
+    wonFlag = false;
+    won2048 = false;
+    state = 'playing';
   }
 
   function canMove() {
@@ -278,11 +376,19 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     'w': 'up', 'W': 'up', 's': 'down', 'S': 'down'
   };
   document.addEventListener('keydown', function(e) {
-    if (!overlay.classList.contains('hidden') || !endOverlay.classList.contains('hidden')) {
+    if (!overlay.classList.contains('hidden')) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        overlay.classList.add('hidden'); endOverlay.classList.add('hidden');
+        overlay.classList.add('hidden');
         startGame();
+      }
+      return;
+    }
+    if (!endOverlay.classList.contains('hidden')) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        endOverlay.classList.add('hidden');
+        if (wonFlag) continueGame(); else startGame();
       }
       return;
     }
@@ -307,10 +413,14 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     else move(dy > 0 ? 'down' : 'up');
   }, { passive: true });
 
-  // ---- 鼠标滚轮 ----
+  // ---- 鼠标滚轮（150ms 节流）----
+  var lastWheelTime = 0;
   document.addEventListener('wheel', function(e) {
     if (state !== 'playing') return;
     e.preventDefault();
+    var now = Date.now();
+    if (now - lastWheelTime < 150) return;
+    lastWheelTime = now;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) move(e.deltaX > 0 ? 'right' : 'left');
     else move(e.deltaY > 0 ? 'down' : 'up');
   }, { passive: false });
@@ -328,18 +438,32 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   });
   startBtn.addEventListener('click', function() { overlay.classList.add('hidden'); startGame(); });
   restartBtn.addEventListener('click', function() { endOverlay.classList.add('hidden'); startGame(); });
+  continueBtn.addEventListener('click', function() { continueGame(); });
+  backMenuBtn.addEventListener('click', function() {
+    endOverlay.classList.add('hidden');
+    continueBtn.style.display = 'none';
+    wonFlag = false;
+    state = 'menu';
+    overlay.classList.remove('hidden');
+  });
   overlay.addEventListener('click', function(e) {
     if (e.target.classList.contains('diff-btn')) return;
     if (!overlay.classList.contains('hidden')) { overlay.classList.add('hidden'); startGame(); }
   });
   endOverlay.addEventListener('click', function(e) {
     if (e.target.classList.contains('start-btn')) return;
-    if (!endOverlay.classList.contains('hidden')) { endOverlay.classList.add('hidden'); startGame(); }
+    if (!endOverlay.classList.contains('hidden')) {
+      if (wonFlag) continueGame(); else startGame();
+    }
   });
 
   // 初始
   size = 4;
   loadBest();
+
+  // 静音按钮
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 })();
 </script>
 </body>
