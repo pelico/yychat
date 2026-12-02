@@ -341,6 +341,35 @@ body {
 </div>
 
 <script>
+// ==== 音效工具（WebAudio 合成，无外部文件）====
+var SFX = (function(){
+  var on = localStorage.getItem('yychat_sfx') !== 'off';
+  var ctx = null;
+  function tone(freq, dur, type, vol, when){
+    if(!on) return;
+    try{
+      ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state === 'suspended') ctx.resume();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+    }catch(e){}
+  }
+  return {
+    toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+    isOn: function(){ return on; },
+    click:   function(){ tone(600,0.06,'triangle',0.12); },
+    pop:     function(){ tone(880,0.05,'sine',0.12); },
+    correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+    wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+    win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+    lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+    tick:    function(){ tone(1000,0.03,'square',0.05); }
+  };
+})();
 (function() {
     var boardEl = document.getElementById('sudoku-board');
     var errorCountEl = document.getElementById('errorCount');
@@ -444,6 +473,50 @@ body {
         return grid;
     }
 
+    // —— 唯一解验证：回溯统计解数量，数到 limit 即停 ——
+    function countSolutions(grid, limit) {
+        function isValid(g, row, col, num) {
+            for (var i = 0; i < 4; i++) {
+                if (g[row][i] === num) return false;
+                if (g[i][col] === num) return false;
+            }
+            var boxRow = Math.floor(row / 2) * 2;
+            var boxCol = Math.floor(col / 2) * 2;
+            for (var r = boxRow; r < boxRow + 2; r++) {
+                for (var c = boxCol; c < boxCol + 2; c++) {
+                    if (g[r][c] === num) return false;
+                }
+            }
+            return true;
+        }
+        function findEmpty(g) {
+            for (var r = 0; r < 4; r++) {
+                for (var c = 0; c < 4; c++) {
+                    if (g[r][c] === 0) return [r, c];
+                }
+            }
+            return null;
+        }
+        var count = 0;
+        var g = grid.map(function(row) { return row.slice(); });
+        function solve() {
+            if (count >= limit) return;
+            var p = findEmpty(g);
+            if (!p) { count++; return; }
+            var r = p[0], c = p[1];
+            for (var n = 1; n <= 4; n++) {
+                if (isValid(g, r, c, n)) {
+                    g[r][c] = n;
+                    solve();
+                    g[r][c] = 0;
+                    if (count >= limit) return;
+                }
+            }
+        }
+        solve();
+        return count;
+    }
+
     function generatePuzzle(solution, diff) {
         var removeCount = diff === 'easy' ? 6 : diff === 'medium' ? 8 : 10;
         var puzzle = solution.map(function(row) { return row.slice(); });
@@ -459,8 +532,14 @@ body {
         for (var i = 0; i < positions.length && removed < removeCount; i++) {
             var r = Math.floor(positions[i] / 4);
             var c = positions[i] % 4;
+            var saved = puzzle[r][c];
             puzzle[r][c] = 0;
-            removed++;
+            // —— 唯一解验证：不唯一则填回该格 ——
+            if (countSolutions(puzzle, 2) === 1) {
+                removed++;
+            } else {
+                puzzle[r][c] = saved;
+            }
         }
         return puzzle;
     }
@@ -492,13 +571,19 @@ body {
                     cell.classList.add('selected');
                 }
 
-                cell.addEventListener('click', function() {
+                function selectCell() {
                     if (!playing || paused) return;
-                    var i = parseInt(this.dataset.index);
+                    var i = parseInt(cell.dataset.index);
                     if (givenCells[i]) return;
                     selectedCell = i;
                     render();
-                });
+                }
+                // 触摸直接响应，preventDefault 防止合成 click 双触发
+                cell.addEventListener('touchstart', function(e) {
+                    e.preventDefault();
+                    selectCell();
+                }, {passive:false});
+                cell.addEventListener('click', selectCell);
 
                 boardEl.appendChild(cell);
             }
@@ -523,11 +608,14 @@ body {
         if (num !== solution[r][c]) {
             errors++;
             errorCountEl.textContent = errors;
+            SFX.wrong();
             if (errors >= maxErrors) {
                 gameOver();
                 render();
                 return;
             }
+        } else {
+            SFX.pop();
         }
 
         render();
@@ -543,17 +631,50 @@ body {
         winGame();
     }
 
+    // ==== 彩带庆祝 ====
+    function confetti(){
+        var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+        for(var i=0;i<24;i++){
+            var s = document.createElement('div');
+            s.textContent = emojis[i%emojis.length];
+            s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+            document.body.appendChild(s);
+            (function(el,dx,rot){
+                setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+                setTimeout(function(){ el.remove(); },2600);
+            })(s, Math.random()*200-100, Math.random()*720-360);
+        }
+    }
+
     function winGame() {
         playing = false;
         stopTimer();
-        winStats.textContent = '用时 ' + formatTime(seconds) + '，错误 ' + errors + ' 次';
+        // —— 星级：0 错=3星、1 错=2星、通关=1星 ——
+        var stars = errors === 0 ? 3 : errors === 1 ? 2 : 1;
+        var starStr = '';
+        for (var i = 0; i < 3; i++) starStr += i < stars ? '⭐' : '☆';
+        // —— 最佳记录：按难度分存最短用时 ——
+        var bestKey = 'yychat_best_sudoku_' + difficulty;
+        var best = parseInt(localStorage.getItem(bestKey)) || 0;
+        var newRec = '';
+        if (!best || seconds < best) {
+            best = seconds;
+            localStorage.setItem(bestKey, String(best));
+            newRec = ' 🎉 新纪录！';
+        }
+        winStats.innerHTML = '<div style="font-size:1.4em">' + starStr + '</div>' +
+            '用时 ' + formatTime(seconds) + '，错误 ' + errors + ' 次' +
+            '<br>🏆 最佳：' + formatTime(best) + newRec;
         winOverlay.classList.remove('hidden');
+        SFX.win();
+        confetti();
     }
 
     function gameOver() {
         playing = false;
         stopTimer();
         loseOverlay.classList.remove('hidden');
+        SFX.lose();
     }
 
     function startGame() {
@@ -704,7 +825,12 @@ body {
       else startGame();
     });
   });
+  // —— 静音按钮 ——
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
+
     })();
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
