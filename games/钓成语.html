@@ -302,26 +302,76 @@ function fishSpot(self,tries){
   }
   return null;
 }
-/* 结构化排布：行×槽位网格随机分配 + 小抖动，容量足够时零重叠有保证 */
+/* 自然散布排布：
+   稀疏时（放得下）随机散布，看起来鱼群东一条西一条很自然；
+   拥挤时整池改用「交错网格」——奇数行错开半格、鱼在格内随机偏移，
+   砖缝式排布既分散又从几何上保证不重叠；格距按鱼数逐级缩小保证容量。
+   任何情况下绝不越界 */
 function packFish(){
-  var W=pondW(), s=fishSize();
-  var slots=[];
-  for(var y=26; y+s.h<=292; y+=s.h+8){
-    for(var x=8; x+s.w<=W-8; x+=s.w+8){
-      slots.push({x:x,y:y});
-    }
+  var W=pondW(), s=fishSize(), H=292;
+  var n=fishes.length;
+  /* 拥挤判定：鱼+基本间距所需面积超过池塘可用面积一半，直接走网格模式 */
+  var need=n*(s.w+8)*(s.h+8), area=(W-16)*(H-26-8);
+  if(need<=area*0.5){
+    var pending=fishes.slice();
+    shuffle(pending);
+    var failed=[];
+    var margins=[16,12,8];
+    pending.forEach(function(f){
+      var placed=false;
+      for(var mi=0;mi<margins.length&&!placed;mi++){
+        var m=margins[mi];
+        for(var t=0;t<110;t++){
+          var x=8+Math.random()*Math.max(60,W-s.w-16);
+          var y=26+Math.random()*Math.max(60,H-s.h-30);
+          if(fishFree(x,y,f,m)){ f.x=x; f.y=y; placed=true; break; }
+        }
+      }
+      if(!placed) failed.push(f);
+    });
+    if(failed.length){ placeByCells(failed,W,H,s); }
+  } else {
+    placeByCells(fishes.slice(),W,H,s);
   }
-  shuffle(slots);
-  fishes.forEach(function(f,i){
-    if(i<slots.length){
-      var p=slots[i];
-      /* ±4 抖动：列距/行距均为尺寸+8，收窄后最小间距恰为鱼宽/高，仍不重叠 */
-      f.x=Math.min(Math.max(8,p.x+(Math.random()*8-4)),W-s.w-8);
-      f.y=Math.min(Math.max(26,p.y+(Math.random()*8-4)),292-s.h);
-    } else {
-      var sp=fishSpot(f);
-      if(sp){ f.x=sp.x; f.y=sp.y; }
-      else { f.x=8+Math.random()*Math.max(80,W-s.w-16); f.y=26+Math.random()*Math.max(80,292-s.h-26); }
+  /* 双重保险：任何情况下不得越界 */
+  fishes.forEach(function(f){
+    if(f.x===undefined) return;
+    f.x=Math.min(Math.max(6,f.x),Math.max(6,W-s.w-6));
+    f.y=Math.min(Math.max(24,f.y),Math.max(24,H-s.h-4));
+  });
+}
+/* 交错网格放置：格距按剩余鱼数逐级缩小，格子内随机偏移 */
+function placeByCells(list,W,H,s){
+  var ge=[[18,14],[12,10],[8,6]];
+  for(var gi=0; gi<ge.length&&list.length; gi++){
+    var ex=ge[gi][0], ey=ge[gi][1], cw=s.w+ex, ch=s.h+ey, cells=[];
+    for(var ri=0, y=26; y+s.h+ey-2<=H; ri++, y+=ch){
+      var x0=8+(ri%2?cw*0.5:0);
+      for(var x=x0; x+s.w+ex-2<=W-8; x+=cw) cells.push({bx:x, by:y});
+    }
+    if(cells.length<list.length) continue;
+    shuffle(cells);
+    var rest=[];
+    list.forEach(function(f){
+      var ok=false;
+      for(var ci=0; ci<cells.length&&!ok; ci++){
+        var c=cells[ci];
+        for(var t=0;t<8&&!ok;t++){
+          var px=Math.min(c.bx+Math.random()*(ex-2), W-8-s.w);
+          var py=Math.min(c.by+Math.random()*(ey-2), H-s.h-4);
+          if(fishFree(px,py,f,2)){ f.x=px; f.y=py; ok=true; cells.splice(ci,1); }
+        }
+      }
+      if(!ok) rest.push(f);
+    });
+    list=rest;
+  }
+  /* 极端情况兜底：零间距随机找位（只在理论上放不下时才可能走到） */
+  list.forEach(function(f){
+    for(var t=0;t<400;t++){
+      var x=8+Math.random()*Math.max(40,W-s.w-16);
+      var y=26+Math.random()*Math.max(40,H-s.h-30);
+      if(fishFree(x,y,f,0)){ f.x=x; f.y=y; return; }
     }
   });
 }
@@ -398,9 +448,12 @@ function hook(f){
       if(!self.el) return;
       self.el.className='fish';
       if(wrongChar){
+        var fsz2=fishSize();
         var s=fishSpot(self,300);
         if(s){ self.x=s.x; self.y=s.y; }
-        else { self.x=8+Math.random()*Math.max(80,pondW()-86); self.y=28+Math.random()*216; }
+        else { self.x=8+Math.random()*Math.max(40,pondW()-fsz2.w-16); self.y=26+Math.random()*Math.max(40,292-fsz2.h-26); }
+        self.x=Math.min(Math.max(6,self.x),Math.max(6,pondW()-fsz2.w-6));
+        self.y=Math.min(Math.max(24,self.y),Math.max(24,292-fsz2.h-4));
         self.el.style.left=self.x+'px';
         self.el.style.top=self.y+'px';
       }
@@ -468,9 +521,10 @@ function startLevel(){
   $('fishNeed').textContent='本关有 '+targets.length+' 条成语鱼，快去钓上来吧！';
   $('fisherBadge').textContent=character==='恐龙'?'🦕':'🐰';
   $('fisher').innerHTML=fisherSVG();
-  renderBoard(); buildFish(); renderFish(); updateTime();
+  /* 先让游戏面板可见，再布鱼——保证 pond.clientWidth 测量准确，鱼不会越出框外 */
   $('startPanel').className='panel hidden'; $('gamePanel').className='panel';
   $('lvOverlay').className='overlay hidden'; $('failOverlay').className='overlay hidden'; $('endOverlay').className='overlay hidden';
+  renderBoard(); buildFish(); renderFish(); updateTime();
   say('点卡片选目标，再点字鱼下钩！');
   timer=setInterval(tick,1000);
 }
