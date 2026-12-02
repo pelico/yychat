@@ -254,18 +254,66 @@ body {
 <!-- 暂停 -->
 <div class="overlay hidden" id="pauseOverlay">
     <h2>暂停中</h2>
-    <div class="hint">按 空格 继续</div>
+    <div class="hint">点击 或 按 空格 继续游戏</div>
 </div>
 
 <!-- 胜利 -->
 <div class="overlay hidden" id="winOverlay">
     <h2>恭喜通关！</h2>
+    <div class="win-text" id="winStars"></div>
     <div class="win-text" id="winStats"></div>
+    <div class="sub" id="winBest"></div>
     <div class="hint">按 回车 再来一局</div>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function() {
+    // ==== 音效工具（WebAudio 合成，无外部文件）====
+    var SFX = (function(){
+      var on = localStorage.getItem('yychat_sfx') !== 'off';
+      var ctx = null;
+      function tone(freq, dur, type, vol, when){
+        if(!on) return;
+        try{
+          ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+          if(ctx.state === 'suspended') ctx.resume();
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type||'sine'; o.frequency.value = freq;
+          g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+        }catch(e){}
+      }
+      return {
+        toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+        isOn: function(){ return on; },
+        click:   function(){ tone(600,0.06,'triangle',0.12); },
+        pop:     function(){ tone(880,0.05,'sine',0.12); },
+        correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+        wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+        win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+        lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+        tick:    function(){ tone(1000,0.03,'square',0.05); }
+      };
+    })();
+
+    function confetti(){
+      var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+      for(var i=0;i<24;i++){
+        var s = document.createElement('div');
+        s.textContent = emojis[i%emojis.length];
+        s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+        document.body.appendChild(s);
+        (function(el,dx,rot){
+          setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+          setTimeout(function(){ el.remove(); },2600);
+        })(s, Math.random()*200-100, Math.random()*720-360);
+      }
+    }
+
     var boardEl = document.getElementById('board');
     var moveCountEl = document.getElementById('moveCount');
     var timerEl = document.getElementById('timer');
@@ -273,6 +321,8 @@ body {
     var pauseOverlay = document.getElementById('pauseOverlay');
     var winOverlay = document.getElementById('winOverlay');
     var winStats = document.getElementById('winStats');
+    var winStars = document.getElementById('winStars');
+    var winBest = document.getElementById('winBest');
 
     var gridSize = 3;
     var tiles = [];
@@ -297,6 +347,14 @@ body {
         var m = Math.floor(s / 60);
         var sec = s % 60;
         return m + ':' + (sec < 10 ? '0' : '') + sec;
+    }
+
+    function resumeTimer() {
+        stopTimer();
+        timerInterval = setInterval(function() {
+            seconds++;
+            timerEl.textContent = formatTime(seconds);
+        }, 1000);
     }
 
     function startTimer() {
@@ -328,9 +386,11 @@ body {
         if (size % 2 === 1) {
             return inversions % 2 === 0;
         } else {
+            // 偶数阶规则：逆序数 + 空格距底行数(1-indexed) 之和为奇数才可解
+            // 验证：已解局面 inversions=0、空格在最后一行 fromBottom=1，和=1 为奇数 → 可解 ✓
             var emptyRow = Math.floor(arr.indexOf(0) / size);
             var fromBottom = size - emptyRow;
-            return (inversions + fromBottom) % 2 === 0;
+            return (inversions + fromBottom) % 2 === 1;
         }
     }
 
@@ -413,6 +473,7 @@ body {
         tiles[index] = 0;
         emptyIndex = index;
         moves++;
+        SFX.pop();
         render();
 
         if (isWon(tiles)) {
@@ -441,7 +502,24 @@ body {
     function winGame() {
         playing = false;
         stopTimer();
+
+        // 最佳记录：按阶数存最少步数（越少越好）
+        var bestKey = 'yychat_best_puzzle_' + gridSize;
+        var prevBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
+        var isRecord = prevBest === 0 || moves < prevBest;
+        if (isRecord) localStorage.setItem(bestKey, String(moves));
+        var bestVal = isRecord ? moves : prevBest;
+
+        // 星级：接近最佳步数给 3 星
+        var stars = '⭐';
+        if (bestVal > 0 && moves <= bestVal * 1.2) stars = '⭐⭐⭐';
+        else if (bestVal > 0 && moves <= bestVal * 1.6) stars = '⭐⭐';
+
+        winStars.textContent = stars;
         winStats.textContent = moves + ' 步，用时 ' + formatTime(seconds);
+        winBest.textContent = '🏆 最佳(步数): ' + bestVal + (isRecord ? ' · 🎉 新纪录！' : '');
+        confetti();
+        SFX.win();
         winOverlay.classList.remove('hidden');
     }
 
@@ -463,9 +541,11 @@ body {
         if (paused) {
             paused = false;
             pauseOverlay.classList.add('hidden');
+            resumeTimer(); // 恢复计时（不重置秒数）
         } else {
             paused = true;
             pauseOverlay.classList.remove('hidden');
+            stopTimer(); // 暂停时停表
         }
     }
 
@@ -528,9 +608,18 @@ body {
         if (sz) { gridSize = parseInt(sz); document.querySelectorAll('.diff-btn').forEach(function(b) { b.classList.toggle('active', b === t); }); }
         return;
       }
-      e.preventDefault(); startGame();
+      e.preventDefault();
+      if (ov === pauseOverlay) {
+        togglePause(); // 暂停覆盖层点击=继续游戏，不丢进度
+        return;
+      }
+      startGame();
     });
   });
+
+    // 静音按钮
+    var sfxBtn = document.getElementById('sfxBtn');
+    if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
     })();
 </script>
 </body>
