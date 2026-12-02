@@ -47,9 +47,16 @@
   .slot.fill { background:#ffe9a8; color:#8a5a00; border:1px solid #f0c95a; }
   .task.done .slot { background:#cdefd0; color:#2e7d3f; border:1px solid #9bd6a5; }
 
-  /* 池塘 */
-  .pond { position:relative; height:300px; border-radius:18px; overflow:hidden; border:3px solid #fff;
+  /* 池塘 + 岸边（角色独立放在池外，避免挡住鱼群） */
+  .scene { display:flex; align-items:stretch; gap:8px; }
+  .pond { position:relative; flex:1; min-width:0; height:300px; border-radius:18px; overflow:hidden; border:3px solid #fff;
     box-shadow:0 8px 22px rgba(40,90,140,.18); background:linear-gradient(180deg,#bdeeff 0%,#8bd7f5 42%,#59bde6 100%); }
+  .bank { position:relative; flex:0 0 132px; height:300px; border-radius:18px; overflow:hidden; border:3px solid #fff;
+    box-shadow:0 8px 22px rgba(40,90,140,.14); background:linear-gradient(180deg,#eaf8d6 0%,#cdeaab 55%,#a9d887 100%); }
+  .bank::before { content:""; position:absolute; inset:0; opacity:.5;
+    background:radial-gradient(circle at 22% 78%, #8fd07a 0 6px, transparent 7px),
+               radial-gradient(circle at 70% 88%, #8fd07a 0 5px, transparent 6px),
+               radial-gradient(circle at 48% 62%, #b6e39a 0 7px, transparent 8px); }
   .pond::before { content:""; position:absolute; inset:0; opacity:.35;
     background:repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 2px, transparent 2px 18px); animation:wave 6s linear infinite; }
   @keyframes wave { to { background-position:0 36px; } }
@@ -69,7 +76,7 @@
   @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
   @keyframes hookup { to { transform:translateY(-58px) scale(.55); opacity:0; } }
   @keyframes wiggle { 0%,100%{margin-left:0} 25%{margin-left:-9px} 75%{margin-left:9px} }
-  .fisher { position:absolute; right:4px; bottom:-2px; width:150px; height:170px; z-index:5; pointer-events:none; }
+  .fisher { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); width:132px; height:170px; z-index:2; pointer-events:none; }
   .fisher svg { width:100%; height:100%; }
   .say { position:absolute; right:120px; bottom:118px; z-index:6; max-width:210px; background:#fff; border-radius:14px; padding:7px 11px; font-size:13px; font-weight:700; color:#456; box-shadow:0 3px 10px rgba(0,0,0,.14); pointer-events:none; }
   .say::after { content:""; position:absolute; right:-6px; bottom:8px; border:7px solid transparent; border-left-color:#fff; }
@@ -124,20 +131,23 @@
     </div>
     <div class="hint" id="fishNeed"></div>
     <div class="tasks" id="tasks"></div>
-    <div class="pond" id="pond">
-      <div class="reed" style="left:20px;height:90px"></div>
-      <div class="reed" style="left:52px;height:120px;animation-delay:.7s"></div>
-      <div class="reed" style="right:22px;height:100px;animation-delay:1.2s"></div>
-      <div class="lily" style="left:80px;bottom:34px"></div>
-      <div class="lily" style="left:320px;bottom:22px"></div>
-      <div class="bubble2" style="left:120px;bottom:20px;width:10px;height:10px;animation-delay:.3s"></div>
-      <div class="bubble2" style="left:380px;bottom:12px;width:14px;height:14px;animation-delay:1.6s"></div>
-      <div class="bubble2" style="left:520px;bottom:30px;width:8px;height:8px;animation-delay:2.4s"></div>
-      <svg class="rope" viewBox="0 0 700 300" preserveAspectRatio="none"><line id="ropeLine" x1="596" y1="96" x2="596" y2="96" stroke="#eee" stroke-width="2" opacity="0"/></svg>
-      <div id="fishLayer"></div>
-      <div class="say hidden" id="say"></div>
-      <div id="mergeBox"><svg viewBox="0 0 260 100"><ellipse cx="130" cy="52" rx="72" ry="32" fill="#ffcf5c"/><polygon points="58,52 20,22 20,82" fill="#f5a623"/><circle cx="102" cy="44" r="4" fill="#333"/><text id="mergeText" x="138" y="58" text-anchor="middle" font-size="23" font-weight="800" fill="#7a4a00"></text></svg></div>
-      <div class="fisher" id="fisher"></div>
+    <div class="scene">
+      <div class="pond" id="pond">
+        <div class="reed" style="left:20px;height:90px"></div>
+        <div class="reed" style="left:52px;height:120px;animation-delay:.7s"></div>
+        <div class="lily" style="left:80px;bottom:34px"></div>
+        <div class="lily" style="left:320px;bottom:22px"></div>
+        <div class="bubble2" style="left:120px;bottom:20px;width:10px;height:10px;animation-delay:.3s"></div>
+        <div class="bubble2" style="left:380px;bottom:12px;width:14px;height:14px;animation-delay:1.6s"></div>
+        <div class="bubble2" style="left:520px;bottom:30px;width:8px;height:8px;animation-delay:2.4s"></div>
+        <svg class="rope" viewBox="0 0 700 300" preserveAspectRatio="none"><line id="ropeLine" x1="694" y1="170" x2="694" y2="170" stroke="#eee" stroke-width="2" opacity="0"/></svg>
+        <div id="fishLayer"></div>
+        <div class="say hidden" id="say"></div>
+        <div id="mergeBox"><svg viewBox="0 0 260 100"><ellipse cx="130" cy="52" rx="72" ry="32" fill="#ffcf5c"/><polygon points="58,52 20,22 20,82" fill="#f5a623"/><circle cx="102" cy="44" r="4" fill="#333"/><text id="mergeText" x="138" y="58" text-anchor="middle" font-size="23" font-weight="800" fill="#7a4a00"></text></svg></div>
+      </div>
+      <div class="bank">
+        <div class="fisher" id="fisher"></div>
+      </div>
     </div>
     <div class="foot">点卡片换目标 · 点字鱼下钩 · 错字鱼会自己游走</div>
   </div>
@@ -388,8 +398,8 @@ function nextLevel(){
   level++; startLevel();
 }
 function fisherSVG(){
-  var dino='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="52" ry="24" fill="#59b96f"/><path d="M22 140 Q2 128 12 112 Q26 112 34 128 Z" fill="#3f9c57"/><ellipse cx="70" cy="106" rx="36" ry="33" fill="#6fcd84"/><path d="M46 82 Q40 58 62 64 L70 74 Z" fill="#4ba664"/><circle cx="58" cy="98" r="4.5" fill="#223"/><circle cx="60" cy="96" r="1.6" fill="#fff"/><path d="M48 112 Q64 122 80 112" stroke="#397a4c" stroke-width="2.5" fill="none"/><g fill="#fff"><polygon points="56,112 61,112 58,118"/><polygon points="68,114 73,114 70,120"/></g><path d="M96 118 L140 42" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M140 42 L146 136" stroke="#eee" stroke-width="1.6"/><path d="M104 128 q10 8 20 0" stroke="#3f9c57" stroke-width="8" fill="none" stroke-linecap="round"/></svg>';
-  var bunny='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="48" ry="24" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><ellipse cx="58" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(-9 58 62)"/><ellipse cx="84" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(9 84 62)"/><ellipse cx="70" cy="108" rx="35" ry="31" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><circle cx="58" cy="102" r="4" fill="#33415a"/><circle cx="84" cy="102" r="4" fill="#33415a"/><ellipse cx="71" cy="113" rx="4" ry="3" fill="#ff8fa3"/><path d="M71 116 q-6 7 -12 2 M71 116 q6 7 12 2" stroke="#d5a0ad" stroke-width="2" fill="none"/><ellipse cx="47" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><ellipse cx="95" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><path d="M96 118 L140 42" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M140 42 L146 136" stroke="#eee" stroke-width="1.6"/></svg>';
+  var dino='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="52" ry="24" fill="#59b96f"/><path d="M22 140 Q2 128 12 112 Q26 112 34 128 Z" fill="#3f9c57"/><ellipse cx="70" cy="106" rx="36" ry="33" fill="#6fcd84"/><path d="M46 82 Q40 58 62 64 L70 74 Z" fill="#4ba664"/><circle cx="58" cy="98" r="4.5" fill="#223"/><circle cx="60" cy="96" r="1.6" fill="#fff"/><path d="M48 112 Q64 122 80 112" stroke="#397a4c" stroke-width="2.5" fill="none"/><g fill="#fff"><polygon points="56,112 61,112 58,118"/><polygon points="68,114 73,114 70,120"/></g><path d="M96 118 L12 44" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M12 44 L18 140" stroke="#eee" stroke-width="1.6"/><path d="M104 128 q10 8 20 0" stroke="#3f9c57" stroke-width="8" fill="none" stroke-linecap="round"/></svg>';
+  var bunny='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="48" ry="24" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><ellipse cx="58" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(-9 58 62)"/><ellipse cx="84" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(9 84 62)"/><ellipse cx="70" cy="108" rx="35" ry="31" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><circle cx="58" cy="102" r="4" fill="#33415a"/><circle cx="84" cy="102" r="4" fill="#33415a"/><ellipse cx="71" cy="113" rx="4" ry="3" fill="#ff8fa3"/><path d="M71 116 q-6 7 -12 2 M71 116 q6 7 12 2" stroke="#d5a0ad" stroke-width="2" fill="none"/><ellipse cx="47" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><ellipse cx="95" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><path d="M96 118 L12 44" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M12 44 L18 140" stroke="#eee" stroke-width="1.6"/></svg>';
   return character==='恐龙'?dino:bunny;
 }
 function selectChar(c){
