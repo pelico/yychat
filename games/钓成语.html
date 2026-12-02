@@ -271,6 +271,60 @@ function pickTargets(n){
 
 /* ===== 鱼群 ===== */
 var fishes=[];
+function pondW(){ var p=$('pond'); return (p&&p.clientWidth)?p.clientWidth:700; }
+/* 鱼显示尺寸随池塘宽度自适应：窄屏缩小，防止 26 条鱼挤爆 */
+function fishSize(){
+  var W=pondW();
+  var fw=Math.min(70,Math.max(44,Math.floor(W/6)));
+  return { w:fw, h:Math.round(fw*0.6) };
+}
+/* 防重叠：目标位置与其他鱼保持间距；间距可分级放宽 */
+function fishFree(x,y,self,m){
+  var s=fishSize(); m=(m==null)?8:m;
+  for(var i=0;i<fishes.length;i++){
+    var o=fishes[i];
+    if(o===self||o.used||o.x===undefined) continue;
+    if(x<o.x+s.w+m&&o.x<x+s.w+m&&y<o.y+s.h+m&&o.y<y+s.h+m) return false;
+  }
+  return true;
+}
+/* 单条鱼找空位（错字鱼游走等场景）：间距 8→4→0 分级 */
+function fishSpot(self,tries){
+  var W=pondW(),s=fishSize();
+  var margins=[8,4,0];
+  for(var mi=0;mi<margins.length;mi++){
+    var m=margins[mi];
+    for(var t=0;t<(tries||160);t++){
+      var x=8+Math.random()*Math.max(80,W-s.w-16);
+      var y=26+Math.random()*Math.max(80,292-s.h-26);
+      if(fishFree(x,y,self,m)) return {x:x,y:y};
+    }
+  }
+  return null;
+}
+/* 结构化排布：行×槽位网格随机分配 + 小抖动，容量足够时零重叠有保证 */
+function packFish(){
+  var W=pondW(), s=fishSize();
+  var slots=[];
+  for(var y=26; y+s.h<=292; y+=s.h+8){
+    for(var x=8; x+s.w<=W-8; x+=s.w+8){
+      slots.push({x:x,y:y});
+    }
+  }
+  shuffle(slots);
+  fishes.forEach(function(f,i){
+    if(i<slots.length){
+      var p=slots[i];
+      /* ±4 抖动：列距/行距均为尺寸+8，收窄后最小间距恰为鱼宽/高，仍不重叠 */
+      f.x=Math.min(Math.max(8,p.x+(Math.random()*8-4)),W-s.w-8);
+      f.y=Math.min(Math.max(26,p.y+(Math.random()*8-4)),292-s.h);
+    } else {
+      var sp=fishSpot(f);
+      if(sp){ f.x=sp.x; f.y=sp.y; }
+      else { f.x=8+Math.random()*Math.max(80,W-s.w-16); f.y=26+Math.random()*Math.max(80,292-s.h-26); }
+    }
+  });
+}
 function buildFish(){
   fishes=[];
   var all={};
@@ -283,11 +337,7 @@ function buildFish(){
   });
   if(level>=7) fishes.push({ ch:FILLER.filter(function(ch){return !all[ch];})[level%FILLER.length], ti:-1, ok:false, used:false });
   fishes=shuffle(fishes);
-  fishes.forEach(function(f,idx){
-    f.x=55+(idx%7)*88+Math.random()*25;
-    f.y=52+Math.floor(Math.random()*4)*52+Math.random()*12;
-    if(f.x>590) f.x=590;
-  });
+  packFish();
 }
 function fishSVG(ch,color){
   return '<svg viewBox="0 0 80 46"><polygon points="18,23 2,7 2,39" fill="'+color+'"/>'+
@@ -299,11 +349,13 @@ function fishSVG(ch,color){
 }
 function renderFish(){
   var layer=$('fishLayer'); layer.innerHTML='';
+  var fsz=fishSize();
   fishes.forEach(function(f,i){
     if(f.used) return;
     var el=document.createElement('div');
     el.className='fish';
-    el.style.left=(f.x/700*100)+'%'; el.style.top=f.y+'px';
+    el.style.width=fsz.w+'px'; el.style.height=fsz.h+'px';
+    el.style.left=f.x+'px'; el.style.top=f.y+'px';
     el.style.animationDelay=(i%5)*.4+'s';
     el.innerHTML=fishSVG(f.ch,COLORS[i%COLORS.length]);
     el.onclick=function(){ hook(f); };
@@ -346,9 +398,10 @@ function hook(f){
       if(!self.el) return;
       self.el.className='fish';
       if(wrongChar){
-        self.x=45+Math.random()*520;
-        self.y=50+Math.floor(Math.random()*4)*52+Math.random()*12;
-        self.el.style.left=(self.x/700*100)+'%';
+        var s=fishSpot(self,300);
+        if(s){ self.x=s.x; self.y=s.y; }
+        else { self.x=8+Math.random()*Math.max(80,pondW()-86); self.y=28+Math.random()*216; }
+        self.el.style.left=self.x+'px';
         self.el.style.top=self.y+'px';
       }
     },380);
@@ -357,7 +410,7 @@ function hook(f){
   }
   f.used=true; t.filled[slot]=true;
   var line=$('ropeLine');
-  line.setAttribute('x2',String(f.x)); line.setAttribute('y2',String(f.y)); line.setAttribute('opacity','1');
+  line.setAttribute('x2',String(f.x/pondW()*700)); line.setAttribute('y2',String(f.y)); line.setAttribute('opacity','1');
   f.el.className='fish hooked';
   sfxGood();
   var el=f.el;
@@ -483,6 +536,21 @@ function init(){
   $('againBtn').onclick=function(){ $('endOverlay').className='overlay hidden'; $('gamePanel').className='panel hidden'; $('startPanel').className='panel'; };
 }
 init();
+/* 窗口缩放兜底：池塘尺寸变化时重新排布未使用的鱼 */
+var rsTimer=null;
+window.addEventListener('resize', function(){
+  clearTimeout(rsTimer);
+  rsTimer=setTimeout(function(){
+    if(!fishes.length) return;
+    packFish();
+    var fsz=fishSize();
+    fishes.forEach(function(f){
+      if(f.used||!f.el) return;
+      f.el.style.left=f.x+'px'; f.el.style.top=f.y+'px';
+      f.el.style.width=fsz.w+'px'; f.el.style.height=fsz.h+'px';
+    });
+  },150);
+});
 var sfxBtn = document.getElementById('sfxBtn');
 if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 </script>
