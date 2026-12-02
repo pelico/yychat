@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>钓成语</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; min-height:100vh; font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#8fd8ff 0%,#d6f0ff 55%,#e9f9e6 100%); color:#234; user-select:none; }
+  .wrap { max-width:760px; margin:0 auto; padding:12px; }
+  h1 { margin:4px 0 2px; text-align:center; font-size:26px; color:#1769a8; letter-spacing:2px; }
+  .sub { text-align:center; font-size:12px; color:#5b86a6; margin-bottom:10px; }
+  .panel { background:rgba(255,255,255,.94); border-radius:20px; padding:18px; box-shadow:0 8px 24px rgba(40,90,140,.15); }
+  .hidden { display:none !important; }
+  button { font-family:inherit; cursor:pointer; border:none; outline:none; }
+  .bigbtn { display:block; width:100%; max-width:300px; margin:14px auto 4px; padding:12px; border-radius:14px;
+    background:linear-gradient(180deg,#ffc94d,#f5a623); color:#fff; font-size:19px; font-weight:800;
+    box-shadow:0 5px 0 #d48816, 0 8px 16px rgba(210,140,20,.3); transition:transform .1s; }
+  .bigbtn:active { transform:translateY(3px); box-shadow:0 2px 0 #d48816; }
+  .rules { font-size:14px; line-height:1.9; color:#456; background:#f2faff; border-radius:14px; padding:10px 14px; }
+  .charpick { display:flex; gap:14px; justify-content:center; margin:14px 0; }
+  .charcard { width:130px; padding:10px 6px; border-radius:16px; border:3px solid #dbe9f5; background:#fff; text-align:center; }
+  .charcard.sel { border-color:#57b1e8; background:#eaf7ff; box-shadow:0 0 0 4px rgba(87,177,232,.18); }
+  .charcard svg { width:90px; height:80px; }
+  .charcard div { font-weight:800; color:#357; font-size:15px; }
+  .best { text-align:center; font-size:13px; color:#789; margin-top:8px; }
+
+  /* HUD */
+  .hud { display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:14px; font-weight:800; color:#356; }
+  .hud .lv { background:#fff; border-radius:999px; padding:5px 12px; box-shadow:0 2px 8px rgba(40,90,140,.12); white-space:nowrap; }
+  .timewrap { flex:1; background:#fff; border-radius:999px; height:20px; overflow:hidden; box-shadow:inset 0 1px 4px rgba(0,0,0,.1); position:relative; }
+  .timefill { height:100%; width:100%; background:linear-gradient(90deg,#4fd18b,#8ee6b6); transition:width .35s linear, background .4s; }
+  .timetxt { position:absolute; inset:0; text-align:center; font-size:12px; line-height:20px; color:#245; }
+  .fisherbadge { background:#fff; border-radius:999px; padding:5px 10px; white-space:nowrap; }
+
+  /* 任务板 */
+  .hint { background:#fffbe8; border:2px dashed #f0c95a; border-radius:12px; padding:6px 10px; font-size:13px; color:#8a6b16; margin-bottom:8px; text-align:center; font-weight:700; }
+  .tasks { display:flex; gap:8px; overflow-x:auto; padding:3px 2px 8px; margin-bottom:4px; }
+  .task { flex:0 0 auto; min-width:104px; background:#fff; border:2px solid #dceaf4; border-radius:13px; padding:6px 8px; cursor:pointer; transition:transform .15s, border-color .15s; }
+  .task.cur { border-color:#4aa8e0; box-shadow:0 0 0 3px rgba(74,168,224,.18); transform:translateY(-2px); }
+  .task.done { background:#eefaf0; border-color:#9bd6a5; opacity:.85; }
+  .th { font-size:11px; color:#7a95aa; font-weight:700; }
+  .tm { font-size:11px; color:#617; margin:2px 0 4px; height:15px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .slots { display:flex; gap:3px; }
+  .slot { display:inline-flex; align-items:center; justify-content:center; width:21px; height:23px; border-radius:6px; background:#f1f6fa; color:#b6c6d3; font-size:15px; font-weight:800; border:1px dashed #c9d9e5; }
+  .slot.fill { background:#ffe9a8; color:#8a5a00; border:1px solid #f0c95a; }
+  .task.done .slot { background:#cdefd0; color:#2e7d3f; border:1px solid #9bd6a5; }
+
+  /* 池塘 */
+  .pond { position:relative; height:300px; border-radius:18px; overflow:hidden; border:3px solid #fff;
+    box-shadow:0 8px 22px rgba(40,90,140,.18); background:linear-gradient(180deg,#bdeeff 0%,#8bd7f5 42%,#59bde6 100%); }
+  .pond::before { content:""; position:absolute; inset:0; opacity:.35;
+    background:repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 2px, transparent 2px 18px); animation:wave 6s linear infinite; }
+  @keyframes wave { to { background-position:0 36px; } }
+  .reed { position:absolute; bottom:0; width:8px; height:100px; background:linear-gradient(#6fbf6a,#3e9347); border-radius:8px; transform-origin:50% 100%; animation:sway 4s ease-in-out infinite; }
+  .reed::after { content:""; position:absolute; top:-14px; left:-3px; width:14px; height:24px; border-radius:50%; background:#a97b3c; }
+  @keyframes sway { 0%,100%{transform:rotate(-3deg)} 50%{transform:rotate(4deg)} }
+  .lily { position:absolute; width:54px; height:20px; border-radius:50%; background:#5dbd73; box-shadow:inset -6px 4px 0 rgba(0,0,0,.08); }
+  .lily::after { content:""; position:absolute; left:18px; top:-9px; width:18px; height:18px; border-radius:50% 50% 50% 0; background:#ffc0d5; transform:rotate(-30deg); }
+  .bubble2 { position:absolute; border:2px solid rgba(255,255,255,.65); border-radius:50%; animation:rise 4s linear infinite; }
+  @keyframes rise { 0%{transform:translateY(0) scale(.6); opacity:0} 20%{opacity:.8} 100%{transform:translateY(-160px) scale(1.2); opacity:0} }
+  .rope { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .fish { position:absolute; width:70px; height:42px; cursor:pointer; transition:opacity .3s; animation:bob 2.4s ease-in-out infinite; filter:drop-shadow(0 3px 3px rgba(0,70,110,.22)); }
+  .fish:hover { filter:drop-shadow(0 0 6px #fff) drop-shadow(0 3px 3px rgba(0,70,110,.22)); }
+  .fish svg { width:100%; height:100%; display:block; }
+  .fish.hooked { animation:hookup .38s ease-in forwards; }
+  .fish.wrong { animation:wiggle .35s ease; }
+  @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+  @keyframes hookup { to { transform:translateY(-58px) scale(.55); opacity:0; } }
+  @keyframes wiggle { 0%,100%{margin-left:0} 25%{margin-left:-9px} 75%{margin-left:9px} }
+  .fisher { position:absolute; right:4px; bottom:-2px; width:150px; height:170px; z-index:5; pointer-events:none; }
+  .fisher svg { width:100%; height:100%; }
+  .say { position:absolute; right:120px; bottom:118px; z-index:6; max-width:210px; background:#fff; border-radius:14px; padding:7px 11px; font-size:13px; font-weight:700; color:#456; box-shadow:0 3px 10px rgba(0,0,0,.14); pointer-events:none; }
+  .say::after { content:""; position:absolute; right:-6px; bottom:8px; border:7px solid transparent; border-left-color:#fff; }
+  #mergeBox { position:absolute; left:50%; top:44%; transform:translate(-50%,-50%) scale(.4); z-index:9; opacity:0; transition:transform .5s cubic-bezier(.2,1.6,.5,1), opacity .3s; text-align:center; pointer-events:none; }
+  #mergeBox.show { transform:translate(-50%,-50%) scale(1); opacity:1; }
+  #mergeBox svg { width:260px; max-width:70vw; height:auto; filter:drop-shadow(0 8px 10px rgba(0,60,90,.3)); }
+  .spark { position:absolute; left:50%; top:44%; z-index:8; font-size:22px; pointer-events:none; animation:spark .9s ease-out forwards; }
+  @keyframes spark { from{transform:translate(-50%,-50%) scale(.3); opacity:1} to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.4); opacity:0} }
+
+  /* 遮罩 */
+  .overlay { position:fixed; inset:0; background:rgba(20,60,90,.45); display:flex; align-items:center; justify-content:center; z-index:20; padding:16px; }
+  .card { background:#fff; border-radius:22px; padding:24px; max-width:380px; width:100%; text-align:center; box-shadow:0 16px 40px rgba(0,0,0,.25); }
+  .card h2 { margin:0 0 8px; color:#1769a8; font-size:22px; }
+  .card p { font-size:14px; line-height:1.7; color:#567; }
+  .stars { font-size:34px; letter-spacing:6px; margin:10px 0; }
+  .foot { text-align:center; font-size:11px; color:#8aa; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎣 钓成语</h1>
+  <div class="sub">池塘里有成语鱼，还有错字鱼，看仔细再下钩！</div>
+
+  <!-- 开始面板 -->
+  <div class="panel" id="startPanel">
+    <div class="rules">
+      ① 先选一位钓鱼小帮手：恐龙 🦕 或 兔子 🐰<br>
+      ② 池塘里混着好几种成语的字鱼，点任务卡片选目标<br>
+      ③ 点字鱼下钩，钓齐 4 个字会合成一条大鱼被拉上来<br>
+      ④ 钓到<b>错字鱼</b>它会挣脱游走，不扣分；时间会逐关变短
+    </div>
+    <div class="charpick">
+      <div class="charcard sel" id="charDino" title="选恐龙">
+        <svg viewBox="0 0 90 80"><ellipse cx="45" cy="58" rx="26" ry="18" fill="#62c47a"/><circle cx="32" cy="32" r="19" fill="#6fcd84"/><path d="M18 30 Q10 16 24 17 L30 24 Z" fill="#4ba664"/><circle cx="25" cy="29" r="3" fill="#223"/><circle cx="26" cy="28" r="1" fill="#fff"/><path d="M18 39 Q28 45 38 39" stroke="#397a4c" stroke-width="2" fill="none"/><path d="M44 46 L72 24" stroke="#b0783c" stroke-width="4" stroke-linecap="round"/><path d="M72 24 L76 74" stroke="#d9d9d9" stroke-width="1.5"/></svg>
+        <div>小恐龙</div>
+      </div>
+      <div class="charcard" id="charBunny" title="选兔子">
+        <svg viewBox="0 0 90 80"><ellipse cx="45" cy="58" rx="25" ry="18" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><ellipse cx="34" cy="20" rx="7" ry="17" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(-8 34 20)"/><ellipse cx="54" cy="20" rx="7" ry="17" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(8 54 20)"/><circle cx="36" cy="36" r="2.6" fill="#33415a"/><circle cx="53" cy="36" r="2.6" fill="#33415a"/><ellipse cx="45" cy="42" rx="3" ry="2" fill="#ff8fa3"/><path d="M44 48 L72 24" stroke="#b0783c" stroke-width="4" stroke-linecap="round"/><path d="M72 24 L76 74" stroke="#d9d9d9" stroke-width="1.5"/></svg>
+        <div>小兔子</div>
+      </div>
+    </div>
+    <button class="bigbtn" id="startBtn">开始钓鱼</button>
+    <div class="best" id="bestText"></div>
+  </div>
+
+  <!-- 游戏面板 -->
+  <div class="panel hidden" id="gamePanel">
+    <div class="hud">
+      <span class="lv" id="lvText">第 1 / 10 关</span>
+      <div class="timewrap"><div class="timefill" id="timeFill"></div><div class="timetxt" id="timeText"></div></div>
+      <span class="fisherbadge" id="fisherBadge">🦕</span>
+    </div>
+    <div class="hint" id="fishNeed"></div>
+    <div class="tasks" id="tasks"></div>
+    <div class="pond" id="pond">
+      <div class="reed" style="left:20px;height:90px"></div>
+      <div class="reed" style="left:52px;height:120px;animation-delay:.7s"></div>
+      <div class="reed" style="right:22px;height:100px;animation-delay:1.2s"></div>
+      <div class="lily" style="left:80px;bottom:34px"></div>
+      <div class="lily" style="left:320px;bottom:22px"></div>
+      <div class="bubble2" style="left:120px;bottom:20px;width:10px;height:10px;animation-delay:.3s"></div>
+      <div class="bubble2" style="left:380px;bottom:12px;width:14px;height:14px;animation-delay:1.6s"></div>
+      <div class="bubble2" style="left:520px;bottom:30px;width:8px;height:8px;animation-delay:2.4s"></div>
+      <svg class="rope" viewBox="0 0 700 300" preserveAspectRatio="none"><line id="ropeLine" x1="596" y1="96" x2="596" y2="96" stroke="#eee" stroke-width="2" opacity="0"/></svg>
+      <div id="fishLayer"></div>
+      <div class="say hidden" id="say"></div>
+      <div id="mergeBox"><svg viewBox="0 0 260 100"><ellipse cx="130" cy="52" rx="72" ry="32" fill="#ffcf5c"/><polygon points="58,52 20,22 20,82" fill="#f5a623"/><circle cx="102" cy="44" r="4" fill="#333"/><text id="mergeText" x="138" y="58" text-anchor="middle" font-size="23" font-weight="800" fill="#7a4a00"></text></svg></div>
+      <div class="fisher" id="fisher"></div>
+    </div>
+    <div class="foot">点卡片换目标 · 点字鱼下钩 · 错字鱼会自己游走</div>
+  </div>
+</div>
+
+<!-- 过关 -->
+<div class="overlay hidden" id="lvOverlay"><div class="card">
+  <h2 id="lvTitle">过关啦！</h2>
+  <div class="stars" id="lvStars">⭐⭐⭐</div>
+  <p id="lvDesc"></p>
+  <button class="bigbtn" id="nextBtn">下一关</button>
+</div></div>
+<!-- 超时 -->
+<div class="overlay hidden" id="failOverlay"><div class="card">
+  <h2>时间到啦！</h2>
+  <p>别灰心，记住字的位置再试一次吧～</p>
+  <button class="bigbtn" id="retryBtn">再钓一次</button>
+</div></div>
+<!-- 通关 -->
+<div class="overlay hidden" id="endOverlay"><div class="card">
+  <h2>🎉 钓鱼大师！</h2>
+  <p id="endDesc"></p>
+  <button class="bigbtn" id="againBtn">再玩一次</button>
+</div></div>
+
+<script>
+var POOL = [{"w":"一望无际","m":"一眼望不到边","b":["忘","妄"]},{"w":"守株待兔","m":"守着树桩等兔子","b":["珠","猪"]},{"w":"画蛇添足","m":"多此一举","b":["天","田"]},{"w":"亡羊补牢","m":"丢了羊再修羊圈","b":["劳","老"]},{"w":"井底之蛙","m":"见识很短浅","b":["娃","洼"]},{"w":"狐假虎威","m":"借别人的威风吓人","b":["马","兔"]},{"w":"掩耳盗铃","m":"捂着耳朵偷铃铛","b":["尔","二"]},{"w":"刻舟求剑","m":"在船上刻记号找剑","b":["见","建"]},{"w":"坐井观天","m":"坐在井里看天","b":["关","官"]},{"w":"拔苗助长","m":"太着急反而坏事","b":["住","注"]},{"w":"自相矛盾","m":"自己说的话前后不一致","b":["毛","猫"]},{"w":"滥竽充数","m":"不会装会混在里面","b":["鱼","于"]},{"w":"马到成功","m":"一到就成功","b":["吗","码"]},{"w":"一清二白","m":"非常清白清楚","b":["青","轻"]},{"w":"九牛一毛","m":"非常多里的一点点","b":["午","扭"]},{"w":"打草惊蛇","m":"不小心惊动了对方","b":["京","经"]},{"w":"五光十色","m":"颜色又多又鲜艳","b":["广","关"]},{"w":"七上八下","m":"心里很不安","b":["漆","妻"]},{"w":"十全十美","m":"没有一点缺点","b":["权","泉"]},{"w":"百发百中","m":"每次都命中","b":["柏","伯"]},{"w":"千山万水","m":"路途非常遥远","b":["三","衫"]},{"w":"万众一心","m":"大家团结在一起","b":["重","仲"]},{"w":"一心一意","m":"做事很专心","b":["义","议"]},{"w":"四面八方","m":"各个方向","b":["似","寺"]},{"w":"五颜六色","m":"色彩很多","b":["舞","午"]},{"w":"七零八落","m":"零散不整齐","b":["灵","铃"]},{"w":"百战百胜","m":"每战都能赢","b":["站","占"]},{"w":"生龙活虎","m":"非常有活力","b":["马","兔"]},{"w":"水到渠成","m":"条件成熟自然成功","b":["谁","睡"]},{"w":"三心二意","m":"做事不专心","b":["山","衫"]},{"w":"两全其美","m":"两方面都照顾到","b":["权","泉"]},{"w":"一举两得","m":"做一件事得到两份收获","b":["衣","医"]},{"w":"大同小异","m":"差不多一样","b":["铜","童"]},{"w":"前因后果","m":"事情的原因和结果","b":["钱","潜"]},{"w":"左顾右盼","m":"东看看西看看","b":["佐","坐"]},{"w":"东张西望","m":"到处张望","b":["冬","懂"]},{"w":"欢天喜地","m":"非常开心","b":["弟","递"]},{"w":"自言自语","m":"自己跟自己说话","b":["雨","羽"]},{"w":"无影无踪","m":"完全不见了","b":["吴","吾"]},{"w":"有始有终","m":"做事能坚持到底","b":["友","又"]},{"w":"一五一十","m":"原原本本说出来","b":["石","时"]},{"w":"不知不觉","m":"没有察觉到","b":["决","绝"]},{"w":"自由自在","m":"不受拘束","b":["字","子"]},{"w":"多才多艺","m":"有很多本领","b":["朵","躲"]},{"w":"目不转睛","m":"眼睛一动不动地看","b":["晴","请"]},{"w":"眉开眼笑","m":"高兴得笑起来","b":["孝","效"]},{"w":"风和日丽","m":"天气很好","b":["河","禾"]},{"w":"雪中送炭","m":"别人困难时帮忙","b":["叹","碳"]},{"w":"春华秋实","m":"春天开花秋天结果","b":["十","时"]}];
+var $ = function(id){ return document.getElementById(id); };
+var BEST_KEY='fish-idiom-best-v1', SEEN_KEY='fish-idiom-seen-v1';
+var LEVEL_N=[2,2,2,3,3,3,4,4,4,5];
+var LEVEL_TIME=[60,58,56,54,52,50,48,46,44,42];
+var FILLER=['的','了','在','是','我','你','好','大','小','来','去','上','下','中','日','月','火','石','田','木','林','飞','走','跑','跳','看','听','说','读','写','画','唱','笑','玩','学','鱼','鸟','虫','马','牛','羊','狗','猫'];
+var COLORS=['#ffb35c','#ff8fa3','#7fd4b0','#8fc7ff','#c9a6ff','#f7d36b','#74d8e0'];
+var character='恐龙', level=1, targets=[], cur=0, timeLeft=0, timeTotal=0;
+var doneCount=0, locked=false, timer=null, sayTimer=null, audioCtx=null;
+
+function readStore(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
+function writeStore(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function shuffle(a){ var b=a.slice(); for(var i=b.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=b[i]; b[i]=b[j]; b[j]=t; } return b; }
+function beep(freq,dur,type){
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'sine'; o.frequency.value=freq; g.gain.value=.09;
+    o.connect(g); g.connect(audioCtx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function sfxGood(){ beep(660,.12); setTimeout(function(){beep(880,.16);},90); }
+function sfxBad(){ beep(180,.15,'triangle'); }
+function sfxMerge(){ beep(523,.12); setTimeout(function(){beep(659,.12);},110); setTimeout(function(){beep(784,.25);},220); }
+function sfxTick(){ beep(1000,.05,'square'); }
+function say(msg){
+  var el=$('say'); el.textContent=msg; el.className='say';
+  if(sayTimer) clearTimeout(sayTimer);
+  sayTimer=setTimeout(function(){ el.className='say hidden'; },1600);
+}
+
+/* ===== 题库与目标 ===== */
+function pickTargets(n){
+  var sd=readStore(SEEN_KEY), seen=Array.isArray(sd.list)?sd.list:[];
+  var seenSet={}; seen.forEach(function(w){ seenSet[w]=true; });
+  var fresh=POOL.filter(function(x){ return !seenSet[x.w]; });
+  var old=POOL.filter(function(x){ return seenSet[x.w]; });
+  var src=fresh.length>=n?fresh:shuffle(old).concat(shuffle(fresh));
+  var picks=shuffle(src).slice(0,n);
+  sd.list=picks.map(function(x){ return x.w; }).concat(seen).slice(0,POOL.length);
+  writeStore(SEEN_KEY,sd);
+  return picks.map(function(x){
+    return { w:x.w, m:x.m, b:x.b||[], chars:x.w.split(''), filled:[false,false,false,false], done:false };
+  });
+}
+
+/* ===== 鱼群 ===== */
+var fishes=[];
+function buildFish(){
+  fishes=[];
+  var all={};
+  targets.forEach(function(t){ t.chars.forEach(function(ch){ all[ch]=true; }); });
+  targets.forEach(function(t,ti){
+    t.chars.forEach(function(ch){ fishes.push({ ch:ch, ti:ti, ok:true, used:false }); });
+    var bad=(t.b||[]).filter(function(ch){ return !all[ch]; });
+    if(!bad.length) bad=FILLER.filter(function(ch){ return !all[ch]; });
+    if(bad.length) fishes.push({ ch:bad[0], ti:-1, ok:false, used:false });
+  });
+  if(level>=7) fishes.push({ ch:FILLER.filter(function(ch){return !all[ch];})[level%FILLER.length], ti:-1, ok:false, used:false });
+  fishes=shuffle(fishes);
+  fishes.forEach(function(f,idx){
+    f.x=55+(idx%7)*88+Math.random()*25;
+    f.y=52+Math.floor(Math.random()*4)*52+Math.random()*12;
+    if(f.x>590) f.x=590;
+  });
+}
+function fishSVG(ch,color){
+  return '<svg viewBox="0 0 80 46"><polygon points="18,23 2,7 2,39" fill="'+color+'"/>'+
+    '<ellipse cx="40" cy="23" rx="29" ry="18" fill="'+color+'"/>'+
+    '<path d="M30 8 Q40 2 50 9" fill="rgba(255,255,255,.3)"/>'+
+    '<circle cx="40" cy="23" r="15" fill="#fff" opacity=".95"/>'+
+    '<text x="40" y="29" text-anchor="middle" font-size="18" font-weight="800" fill="#264">'+ch+'</text>'+
+    '<circle cx="60" cy="17" r="2.6" fill="#234"/><circle cx="61" cy="16" r=".9" fill="#fff"/></svg>';
+}
+function renderFish(){
+  var layer=$('fishLayer'); layer.innerHTML='';
+  fishes.forEach(function(f,i){
+    if(f.used) return;
+    var el=document.createElement('div');
+    el.className='fish';
+    el.style.left=(f.x/700*100)+'%'; el.style.top=f.y+'px';
+    el.style.animationDelay=(i%5)*.4+'s';
+    el.innerHTML=fishSVG(f.ch,COLORS[i%COLORS.length]);
+    el.onclick=function(){ hook(f); };
+    f.el=el; layer.appendChild(el);
+  });
+}
+function renderBoard(){
+  var box=$('tasks'); box.innerHTML='';
+  targets.forEach(function(t,i){
+    var c=document.createElement('div');
+    c.className='task'+(i===cur?' cur':'')+(t.done?' done':'');
+    var slots='';
+    for(var k=0;k<4;k++){
+      var txt=(t.filled[k]||t.done)?t.chars[k]:'?';
+      slots+='<span class="slot'+(t.filled[k]||t.done?' fill':'')+'">'+txt+'</span>';
+    }
+    c.innerHTML='<div class="th">第 '+(i+1)+' 条'+(t.done?' ✓':'')+'</div><div class="tm">'+t.m+'</div><div class="slots">'+slots+'</div>';
+    c.onclick=function(){
+      if(locked||t.done) return;
+      cur=i; renderBoard(); say('目标换成第 '+(i+1)+' 条啦');
+    };
+    box.appendChild(c);
+  });
+}
+
+/* ===== 钓鱼 ===== */
+function hook(f){
+  if(locked||timeLeft<=0||f.used||!f.el) return;
+  var t=targets[cur];
+  if(!t||t.done) return;
+  var slot=-1;
+  if(f.ok&&f.ti===cur){
+    for(var i=0;i<4;i++){ if(!t.filled[i]&&t.chars[i]===f.ch){ slot=i; break; } }
+  }
+  if(slot<0){
+    sfxBad();
+    f.el.className='fish wrong';
+    var self=f, wrongChar=!f.ok;
+    setTimeout(function(){
+      if(!self.el) return;
+      self.el.className='fish';
+      if(wrongChar){
+        self.x=45+Math.random()*520;
+        self.y=50+Math.floor(Math.random()*4)*52+Math.random()*12;
+        self.el.style.left=(self.x/700*100)+'%';
+        self.el.style.top=self.y+'px';
+      }
+    },380);
+    say(wrongChar?'哎呀，是错字！它摆摆尾巴游走啦':'这条鱼是别的成语里的，先选那张卡片吧～');
+    return;
+  }
+  f.used=true; t.filled[slot]=true;
+  var line=$('ropeLine');
+  line.setAttribute('x2',String(f.x)); line.setAttribute('y2',String(f.y)); line.setAttribute('opacity','1');
+  f.el.className='fish hooked';
+  sfxGood();
+  var el=f.el;
+  setTimeout(function(){
+    if(el&&el.parentNode) el.parentNode.removeChild(el);
+    line.setAttribute('opacity','0');
+    renderBoard();
+    var full=true;
+    for(var k=0;k<4;k++) if(!t.filled[k]) full=false;
+    if(full) mergeFish();
+  },400);
+}
+function mergeFish(){
+  locked=true;
+  var t=targets[cur];
+  $('mergeText').textContent=t.w;
+  $('mergeBox').className='show';
+  for(var i=0;i<8;i++){
+    var s=document.createElement('span');
+    s.className='spark'; s.textContent='✨';
+    s.style.setProperty('--dx',(Math.random()*200-100)+'px');
+    s.style.setProperty('--dy',(Math.random()*140-70)+'px');
+    $('pond').appendChild(s);
+    (function(node){ setTimeout(function(){ if(node.parentNode) node.parentNode.removeChild(node); },950); })(s);
+  }
+  sfxMerge();
+  say('钓上来啦！'+t.w);
+  setTimeout(function(){
+    $('mergeBox').className='';
+    t.done=true; doneCount++;
+    if(doneCount>=targets.length){ levelComplete(); return; }
+    for(var i=0;i<targets.length;i++){ if(!targets[i].done){ cur=i; break; } }
+    locked=false; renderBoard();
+  },1500);
+}
+
+/* ===== 关卡流程 ===== */
+function updateTime(){
+  var ratio=Math.max(0,timeLeft/timeTotal);
+  $('timeFill').style.width=(ratio*100)+'%';
+  $('timeFill').style.background=ratio>.5?'linear-gradient(90deg,#4fd18b,#8ee6b6)':ratio>.25?'linear-gradient(90deg,#ffc94d,#ffe08a)':'linear-gradient(90deg,#ef6a6a,#ff9b9b)';
+  $('timeText').textContent=timeLeft+' 秒';
+}
+function tick(){
+  timeLeft--; updateTime();
+  if(timeLeft<=5&&timeLeft>0) sfxTick();
+  if(timeLeft<=0) timeUp();
+}
+function startLevel(){
+  if(timer) clearInterval(timer);
+  targets=pickTargets(LEVEL_N[level-1]);
+  cur=0; doneCount=0; locked=false;
+  timeTotal=LEVEL_TIME[level-1]; timeLeft=timeTotal;
+  $('lvText').textContent='第 '+level+' / 10 关';
+  $('fishNeed').textContent='本关有 '+targets.length+' 条成语鱼，快去钓上来吧！';
+  $('fisherBadge').textContent=character==='恐龙'?'🦕':'🐰';
+  $('fisher').innerHTML=fisherSVG();
+  renderBoard(); buildFish(); renderFish(); updateTime();
+  $('startPanel').className='panel hidden'; $('gamePanel').className='panel';
+  $('lvOverlay').className='overlay hidden'; $('failOverlay').className='overlay hidden'; $('endOverlay').className='overlay hidden';
+  say('点卡片选目标，再点字鱼下钩！');
+  timer=setInterval(tick,1000);
+}
+function timeUp(){
+  clearInterval(timer); timer=null; locked=true;
+  $('failOverlay').className='overlay';
+}
+function levelComplete(){
+  clearInterval(timer); timer=null; locked=true;
+  var ratio=timeLeft/timeTotal, stars=ratio>.5?3:ratio>.25?2:1;
+  var best=readStore(BEST_KEY);
+  if(!best.level||level>best.level) best.level=level;
+  best.char=character; writeStore(BEST_KEY,best);
+  $('lvTitle').textContent=level>=10?'全部通关！':'第 '+level+' 关完成！';
+  $('lvStars').textContent='⭐'.repeat(stars)+'☆'.repeat(3-stars);
+  $('lvDesc').textContent='还剩 '+timeLeft+' 秒，钓上来 '+targets.length+' 条成语鱼！';
+  $('nextBtn').textContent=level>=10?'看看结果':'下一关';
+  $('lvOverlay').className='overlay';
+}
+function nextLevel(){
+  if(level>=10){
+    $('lvOverlay').className='overlay hidden';
+    $('endDesc').textContent='你闯过了全部 10 关，池塘里的成语鱼都被你钓光啦！';
+    $('endOverlay').className='overlay';
+    return;
+  }
+  level++; startLevel();
+}
+function fisherSVG(){
+  var dino='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="52" ry="24" fill="#59b96f"/><path d="M22 140 Q2 128 12 112 Q26 112 34 128 Z" fill="#3f9c57"/><ellipse cx="70" cy="106" rx="36" ry="33" fill="#6fcd84"/><path d="M46 82 Q40 58 62 64 L70 74 Z" fill="#4ba664"/><circle cx="58" cy="98" r="4.5" fill="#223"/><circle cx="60" cy="96" r="1.6" fill="#fff"/><path d="M48 112 Q64 122 80 112" stroke="#397a4c" stroke-width="2.5" fill="none"/><g fill="#fff"><polygon points="56,112 61,112 58,118"/><polygon points="68,114 73,114 70,120"/></g><path d="M96 118 L140 42" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M140 42 L146 136" stroke="#eee" stroke-width="1.6"/><path d="M104 128 q10 8 20 0" stroke="#3f9c57" stroke-width="8" fill="none" stroke-linecap="round"/></svg>';
+  var bunny='<svg viewBox="0 0 150 170"><ellipse cx="72" cy="145" rx="48" ry="24" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><ellipse cx="58" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(-9 58 62)"/><ellipse cx="84" cy="62" rx="13" ry="34" fill="#fff" stroke="#dfe7f0" stroke-width="2" transform="rotate(9 84 62)"/><ellipse cx="70" cy="108" rx="35" ry="31" fill="#fff" stroke="#dfe7f0" stroke-width="2"/><circle cx="58" cy="102" r="4" fill="#33415a"/><circle cx="84" cy="102" r="4" fill="#33415a"/><ellipse cx="71" cy="113" rx="4" ry="3" fill="#ff8fa3"/><path d="M71 116 q-6 7 -12 2 M71 116 q6 7 12 2" stroke="#d5a0ad" stroke-width="2" fill="none"/><ellipse cx="47" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><ellipse cx="95" cy="112" rx="6" ry="3.5" fill="#ffd7e0"/><path d="M96 118 L140 42" stroke="#a66e35" stroke-width="6" stroke-linecap="round"/><path d="M140 42 L146 136" stroke="#eee" stroke-width="1.6"/></svg>';
+  return character==='恐龙'?dino:bunny;
+}
+function selectChar(c){
+  character=c;
+  $('charDino').className='charcard'+(c==='恐龙'?' sel':'');
+  $('charBunny').className='charcard'+(c==='兔子'?' sel':'');
+}
+function init(){
+  var best=readStore(BEST_KEY);
+  selectChar(best.char||'恐龙');
+  $('bestText').textContent=best.level?('最高纪录：第 '+best.level+' 关 · 钓鱼搭档 '+best.char):'还没有纪录，来钓第一条鱼吧！';
+  $('charDino').onclick=function(){ selectChar('恐龙'); };
+  $('charBunny').onclick=function(){ selectChar('兔子'); };
+  $('startBtn').onclick=function(){ level=1; startLevel(); };
+  $('nextBtn').onclick=nextLevel;
+  $('retryBtn').onclick=function(){ $('failOverlay').className='overlay hidden'; startLevel(); };
+  $('againBtn').onclick=function(){ $('endOverlay').className='overlay hidden'; $('gamePanel').className='panel hidden'; $('startPanel').className='panel'; };
+}
+init();
+</script>
+</body>
+</html>
