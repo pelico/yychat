@@ -158,6 +158,7 @@
   <h2 id="lvTitle">过关啦！</h2>
   <div class="stars" id="lvStars">⭐⭐⭐</div>
   <p id="lvDesc"></p>
+  <div style="font-size:13px;font-weight:800;color:#c8791d;margin:-6px 0 10px" id="lvBest"></div>
   <button class="bigbtn" id="nextBtn">下一关</button>
 </div></div>
 <!-- 超时 -->
@@ -170,19 +171,67 @@
 <div class="overlay hidden" id="endOverlay"><div class="card">
   <h2>🎉 钓鱼大师！</h2>
   <p id="endDesc"></p>
+  <div style="font-size:13px;font-weight:800;color:#c8791d;margin:-6px 0 10px" id="endBest"></div>
   <button class="bigbtn" id="againBtn">再玩一次</button>
 </div></div>
 
 <script>
+// ==== 音效工具（WebAudio 合成，无外部文件）====
+var SFX = (function(){
+  var on = localStorage.getItem('yychat_sfx') !== 'off';
+  var ctx = null;
+  function tone(freq, dur, type, vol, when){
+    if(!on) return;
+    try{
+      ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state === 'suspended') ctx.resume();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+    }catch(e){}
+  }
+  return {
+    toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+    isOn: function(){ return on; },
+    click:   function(){ tone(600,0.06,'triangle',0.12); },
+    pop:     function(){ tone(880,0.05,'sine',0.12); },
+    correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+    wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+    win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+    lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+    tick:    function(){ tone(1000,0.03,'square',0.05); }
+  };
+})();
+
+// ==== 彩带庆祝 ====
+function confetti(){
+  var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+  for(var i=0;i<24;i++){
+    var s = document.createElement('div');
+    s.textContent = emojis[i%emojis.length];
+    s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+    document.body.appendChild(s);
+    (function(el,dx,rot){
+      setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+      setTimeout(function(){ el.remove(); },2600);
+    })(s, Math.random()*200-100, Math.random()*720-360);
+  }
+}
+
 var POOL = [{"w":"一望无际","m":"一眼望不到边","b":["忘","妄"]},{"w":"守株待兔","m":"守着树桩等兔子","b":["珠","猪"]},{"w":"画蛇添足","m":"多此一举","b":["天","田"]},{"w":"亡羊补牢","m":"丢了羊再修羊圈","b":["劳","老"]},{"w":"井底之蛙","m":"见识很短浅","b":["娃","洼"]},{"w":"狐假虎威","m":"借别人的威风吓人","b":["马","兔"]},{"w":"掩耳盗铃","m":"捂着耳朵偷铃铛","b":["尔","二"]},{"w":"刻舟求剑","m":"在船上刻记号找剑","b":["见","建"]},{"w":"坐井观天","m":"坐在井里看天","b":["关","官"]},{"w":"拔苗助长","m":"太着急反而坏事","b":["住","注"]},{"w":"自相矛盾","m":"自己说的话前后不一致","b":["毛","猫"]},{"w":"滥竽充数","m":"不会装会混在里面","b":["鱼","于"]},{"w":"马到成功","m":"一到就成功","b":["吗","码"]},{"w":"一清二白","m":"非常清白清楚","b":["青","轻"]},{"w":"九牛一毛","m":"非常多里的一点点","b":["午","扭"]},{"w":"打草惊蛇","m":"不小心惊动了对方","b":["京","经"]},{"w":"五光十色","m":"颜色又多又鲜艳","b":["广","关"]},{"w":"七上八下","m":"心里很不安","b":["漆","妻"]},{"w":"十全十美","m":"没有一点缺点","b":["权","泉"]},{"w":"百发百中","m":"每次都命中","b":["柏","伯"]},{"w":"千山万水","m":"路途非常遥远","b":["三","衫"]},{"w":"万众一心","m":"大家团结在一起","b":["重","仲"]},{"w":"一心一意","m":"做事很专心","b":["义","议"]},{"w":"四面八方","m":"各个方向","b":["似","寺"]},{"w":"五颜六色","m":"色彩很多","b":["舞","午"]},{"w":"七零八落","m":"零散不整齐","b":["灵","铃"]},{"w":"百战百胜","m":"每战都能赢","b":["站","占"]},{"w":"生龙活虎","m":"非常有活力","b":["马","兔"]},{"w":"水到渠成","m":"条件成熟自然成功","b":["谁","睡"]},{"w":"三心二意","m":"做事不专心","b":["山","衫"]},{"w":"两全其美","m":"两方面都照顾到","b":["权","泉"]},{"w":"一举两得","m":"做一件事得到两份收获","b":["衣","医"]},{"w":"大同小异","m":"差不多一样","b":["铜","童"]},{"w":"前因后果","m":"事情的原因和结果","b":["钱","潜"]},{"w":"左顾右盼","m":"东看看西看看","b":["佐","坐"]},{"w":"东张西望","m":"到处张望","b":["冬","懂"]},{"w":"欢天喜地","m":"非常开心","b":["弟","递"]},{"w":"自言自语","m":"自己跟自己说话","b":["雨","羽"]},{"w":"无影无踪","m":"完全不见了","b":["吴","吾"]},{"w":"有始有终","m":"做事能坚持到底","b":["友","又"]},{"w":"一五一十","m":"原原本本说出来","b":["石","时"]},{"w":"不知不觉","m":"没有察觉到","b":["决","绝"]},{"w":"自由自在","m":"不受拘束","b":["字","子"]},{"w":"多才多艺","m":"有很多本领","b":["朵","躲"]},{"w":"目不转睛","m":"眼睛一动不动地看","b":["晴","请"]},{"w":"眉开眼笑","m":"高兴得笑起来","b":["孝","效"]},{"w":"风和日丽","m":"天气很好","b":["河","禾"]},{"w":"雪中送炭","m":"别人困难时帮忙","b":["叹","碳"]},{"w":"春华秋实","m":"春天开花秋天结果","b":["十","时"]}];
 var $ = function(id){ return document.getElementById(id); };
 var BEST_KEY='fish-idiom-best-v1', SEEN_KEY='fish-idiom-seen-v1';
+var FISH_KEY='yychat_best_fishing';
 var LEVEL_N=[2,2,2,3,3,3,4,4,4,5];
 var LEVEL_TIME=[60,58,56,54,52,50,48,46,44,42];
 var FILLER=['的','了','在','是','我','你','好','大','小','来','去','上','下','中','日','月','火','石','田','木','林','飞','走','跑','跳','看','听','说','读','写','画','唱','笑','玩','学','鱼','鸟','虫','马','牛','羊','狗','猫'];
 var COLORS=['#ffb35c','#ff8fa3','#7fd4b0','#8fc7ff','#c9a6ff','#f7d36b','#74d8e0'];
 var character='恐龙', level=1, targets=[], cur=0, timeLeft=0, timeTotal=0;
 var doneCount=0, locked=false, timer=null, sayTimer=null, audioCtx=null;
+var newRecord=false;
 
 function readStore(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } }
 function writeStore(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
@@ -195,10 +244,10 @@ function beep(freq,dur,type){
     o.connect(g); g.connect(audioCtx.destination); o.start(); g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur); o.stop(audioCtx.currentTime+dur);
   }catch(e){}
 }
-function sfxGood(){ beep(660,.12); setTimeout(function(){beep(880,.16);},90); }
-function sfxBad(){ beep(180,.15,'triangle'); }
-function sfxMerge(){ beep(523,.12); setTimeout(function(){beep(659,.12);},110); setTimeout(function(){beep(784,.25);},220); }
-function sfxTick(){ beep(1000,.05,'square'); }
+function sfxGood(){ SFX.pop(); }
+function sfxBad(){ SFX.wrong(); }
+function sfxMerge(){ SFX.correct(); }
+function sfxTick(){ SFX.tick(); }
 function say(msg){
   var el=$('say'); el.textContent=msg; el.className='say';
   if(sayTimer) clearTimeout(sayTimer);
@@ -374,6 +423,9 @@ function startLevel(){
 }
 function timeUp(){
   clearInterval(timer); timer=null; locked=true;
+  var fb=readStore(FISH_KEY);
+  if(level>(fb.level||0)){ fb.level=level; writeStore(FISH_KEY,fb); }
+  SFX.lose();
   $('failOverlay').className='overlay';
 }
 function levelComplete(){
@@ -382,9 +434,16 @@ function levelComplete(){
   var best=readStore(BEST_KEY);
   if(!best.level||level>best.level) best.level=level;
   best.char=character; writeStore(BEST_KEY,best);
+  var fb=readStore(FISH_KEY);
+  newRecord=false;
+  if(level>(fb.level||0)){ fb.level=level; newRecord=true; }
+  if(stars>(fb.stars||0)) fb.stars=stars;
+  writeStore(FISH_KEY,fb);
   $('lvTitle').textContent=level>=10?'全部通关！':'第 '+level+' 关完成！';
   $('lvStars').textContent='⭐'.repeat(stars)+'☆'.repeat(3-stars);
   $('lvDesc').textContent='还剩 '+timeLeft+' 秒，钓上来 '+targets.length+' 条成语鱼！';
+  $('lvBest').textContent=(newRecord?'🎉 新纪录！ ':'')+'🏆 最佳：第 '+(fb.level||1)+' 关';
+  SFX.win(); confetti();
   $('nextBtn').textContent=level>=10?'看看结果':'下一关';
   $('lvOverlay').className='overlay';
 }
@@ -392,6 +451,8 @@ function nextLevel(){
   if(level>=10){
     $('lvOverlay').className='overlay hidden';
     $('endDesc').textContent='你闯过了全部 10 关，池塘里的成语鱼都被你钓光啦！';
+    var fb=readStore(FISH_KEY);
+    $('endBest').textContent=(newRecord?'🎉 新纪录！ ':'')+'🏆 最佳：已通关（第 '+(fb.level||10)+' 关）';
     $('endOverlay').className='overlay';
     return;
   }
@@ -410,7 +471,10 @@ function selectChar(c){
 function init(){
   var best=readStore(BEST_KEY);
   selectChar(best.char||'恐龙');
-  $('bestText').textContent=best.level?('最高纪录：第 '+best.level+' 关 · 钓鱼搭档 '+best.char):'还没有纪录，来钓第一条鱼吧！';
+  var fb=readStore(FISH_KEY);
+  var base=best.level?('最高纪录：第 '+best.level+' 关 · 钓鱼搭档 '+best.char):'还没有纪录，来钓第一条鱼吧！';
+  if(fb.level) base='🏆 最佳：第 '+fb.level+' 关 · '+base;
+  $('bestText').textContent=base;
   $('charDino').onclick=function(){ selectChar('恐龙'); };
   $('charBunny').onclick=function(){ selectChar('兔子'); };
   $('startBtn').onclick=function(){ level=1; startLevel(); };
@@ -419,6 +483,9 @@ function init(){
   $('againBtn').onclick=function(){ $('endOverlay').className='overlay hidden'; $('gamePanel').className='panel hidden'; $('startPanel').className='panel'; };
 }
 init();
+var sfxBtn = document.getElementById('sfxBtn');
+if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;bottom:12px;right:12px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
