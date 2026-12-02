@@ -65,6 +65,10 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .card.flipped .card-inner{animation:flipPop .3s ease}
 @keyframes flipPop{0%{transform:rotateY(0) scale(.92)}100%{transform:rotateY(180deg) scale(1)}}
 
+/* —— 连击飘字 —— */
+.combo-float{position:fixed;left:50%;top:40%;transform:translateX(-50%);z-index:20;pointer-events:none;font-size:clamp(22px,4vw,32px);font-weight:bold;color:#ffd700;text-shadow:0 0 10px rgba(255,215,0,.5);animation:comboPop .8s ease forwards}
+@keyframes comboPop{0%{opacity:1;transform:translateX(-50%) translateY(0) scale(.6)}100%{opacity:0;transform:translateX(-50%) translateY(-46px) scale(1.2)}}
+
 /* —— 胜利 confetti 漂浮 emoji —— */
 .confetti{position:fixed;font-size:clamp(20px,4vw,36px);z-index:15;pointer-events:none;animation:confettiFall linear forwards}
 @keyframes confettiFall{0%{opacity:1;transform:translateY(-10vh) rotate(0)}100%{opacity:.8;transform:translateY(110vh) rotate(720deg)}}
@@ -103,6 +107,35 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 </div>
 
 <script>
+// ==== 音效工具（WebAudio 合成，无外部文件）====
+var SFX = (function(){
+  var on = localStorage.getItem('yychat_sfx') !== 'off';
+  var ctx = null;
+  function tone(freq, dur, type, vol, when){
+    if(!on) return;
+    try{
+      ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+      if(ctx.state === 'suspended') ctx.resume();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+    }catch(e){}
+  }
+  return {
+    toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+    isOn: function(){ return on; },
+    click:   function(){ tone(600,0.06,'triangle',0.12); },
+    pop:     function(){ tone(880,0.05,'sine',0.12); },
+    correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+    wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+    win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+    lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+    tick:    function(){ tone(1000,0.03,'square',0.05); }
+  };
+})();
 (function(){
   var grid = document.getElementById('gameGrid');
   var overlay = document.getElementById('overlay');
@@ -132,7 +165,23 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   var matched = 0, totalPairs = 0;
   var moves = 0;
   var locked = false;
+  var combo = 0, bestCombo = 0;
   var startTime, elapsed, timerRAF;
+
+  // —— 卡片布局：读取 CSS 实际 gap（与 clamp 一致），避免固定 6px 计算溢出 ——
+  function layoutCards() {
+    var gap = parseFloat(getComputedStyle(grid).columnGap) || 6;
+    var maxW = window.innerWidth * 0.92;
+    var maxH = window.innerHeight * 0.62;
+    var cardW = Math.floor((maxW - (gridCols - 1) * gap) / gridCols);
+    var cardH = Math.floor((maxH - (gridRows - 1) * gap) / gridRows);
+    var sz = Math.min(cardW, cardH, 120);
+    grid.style.gridTemplateColumns = 'repeat(' + gridCols + ', ' + sz + 'px)';
+    cards.forEach(function(c) {
+      c.el.style.width = sz + 'px';
+      c.el.style.height = sz + 'px';
+    });
+  }
 
   function shuffle(arr) {
     for (var i = arr.length - 1; i > 0; i--) {
@@ -149,6 +198,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     totalPairs = diff.pairs;
     matched = 0; moves = 0; locked = false;
     flipped = [];
+    combo = 0; bestCombo = 0;
     cursorR = 0; cursorC = 0;
 
     // Create card pairs
@@ -158,14 +208,6 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     // Build grid
     cards = [];
     grid.innerHTML = '';
-
-    // Calculate card size
-    var maxW = window.innerWidth * 0.92;
-    var maxH = window.innerHeight * 0.62;
-    var cardW = Math.floor((maxW - (gridCols - 1) * 6) / gridCols);
-    var cardH = Math.floor((maxH - (gridRows - 1) * 6) / gridRows);
-    var sz = Math.min(cardW, cardH, 120);
-    grid.style.gridTemplateColumns = 'repeat(' + gridCols + ', ' + sz + 'px)';
 
     for (var i = 0; i < deck.length; i++) {
       var card = document.createElement('div');
@@ -197,6 +239,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
       })(i);
     }
 
+    layoutCards();
     updateCursor();
     moveCountEl.textContent = '0';
     pairCountEl.textContent = '0/' + totalPairs;
@@ -237,6 +280,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     card.flipped = true;
     card.el.classList.add('flipped');
     flipped.push(idx);
+    SFX.click();
 
     if (flipped.length === 2) {
       moves++;
@@ -252,6 +296,11 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
           cards[b].el.classList.add('matched');
           matched++;
           pairCountEl.textContent = matched + '/' + totalPairs;
+          // —— 连击：连续配对成功 ——
+          combo++;
+          if (combo > bestCombo) bestCombo = combo;
+          if (combo >= 2) showCombo(combo);
+          SFX.correct();
           flipped = [];
           locked = false;
           if (matched === totalPairs) {
@@ -262,6 +311,8 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
         }, 400);
       } else {
         // No match
+        combo = 0;
+        SFX.wrong();
         cards[a].el.classList.add('wrong');
         cards[b].el.classList.add('wrong');
         setTimeout(function(){
@@ -276,13 +327,38 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     }
   }
 
+  function showCombo(n) {
+    var el = document.createElement('div');
+    el.className = 'combo-float';
+    el.textContent = '🔥 x' + n;
+    document.body.appendChild(el);
+    setTimeout(function(){ el.remove(); }, 800);
+  }
+
   function showWin() {
+    // —— 星级：按步数效率（完美步数 = 总对数）——
+    var stars = moves <= totalPairs * 1.5 ? 3 : (moves <= totalPairs * 2.2 ? 2 : 1);
+    var starStr = '';
+    for (var i = 0; i < 3; i++) starStr += i < stars ? '⭐' : '☆';
+    // —— 最佳记录：按难度分存最少步数 ——
+    var bestKey = 'yychat_best_memory_' + DIFFS[diffIdx].name;
+    var best = parseInt(localStorage.getItem(bestKey)) || 0;
+    var newRec = '';
+    if (!best || moves < best) {
+      best = moves;
+      localStorage.setItem(bestKey, String(best));
+      newRec = ' 🎉 新纪录！';
+    }
     olTitle.innerHTML = '<span class="win-emoji">🎉</span><br>全部找到！';
-    olSub.textContent = '用了 ' + moves + ' 步，耗时 ' + formatTime(elapsed);
+    olSub.innerHTML = '用了 ' + moves + ' 步，耗时 ' + formatTime(elapsed) +
+      '<br><span style="font-size:1.2em">' + starStr + '</span>' +
+      (bestCombo >= 2 ? ' · 最高连击 x' + bestCombo : '') +
+      '<br>🏆 最佳：' + best + ' 步' + newRec;
     olHint.textContent = '回车 再来一局 · 空格 换难度';
     diffRow.style.display = 'none';
     infoBar.style.visibility = 'hidden';
     overlay.classList.remove('hidden');
+    SFX.win();
     // —— 胜利 confetti ——
     spawnConfetti(24);
   }
@@ -419,18 +495,13 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   // Resize
   window.addEventListener('resize', function() {
     if (state === 'playing' && cards.length > 0) {
-      var maxW = window.innerWidth * 0.92;
-      var maxH = window.innerHeight * 0.62;
-      var cardW = Math.floor((maxW - (gridCols - 1) * 6) / gridCols);
-      var cardH = Math.floor((maxH - (gridRows - 1) * 6) / gridRows);
-      var sz = Math.min(cardW, cardH, 120);
-      grid.style.gridTemplateColumns = 'repeat(' + gridCols + ', ' + sz + 'px)';
-      cards.forEach(function(c) {
-        c.el.style.width = sz + 'px';
-        c.el.style.height = sz + 'px';
-      });
+      layoutCards();
     }
   });
+
+  // —— 静音按钮 ——
+  var sfxBtn = document.getElementById('sfxBtn');
+  if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 
   showMenu();
 
@@ -449,5 +520,6 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   });
     })();
 </script>
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
 </body>
 </html>
