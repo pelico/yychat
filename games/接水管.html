@@ -185,6 +185,7 @@ body {
     <span>关卡: <span class="val" id="levelNum">1</span></span>
     <span>步数: <span class="val" id="moveCount">0</span></span>
     <span>时间: <span class="val" id="timer">0:00</span></span>
+    <button id="pauseBtn" style="padding:2px 10px;border:1px solid rgba(255,255,255,.3);border-radius:8px;background:rgba(255,255,255,.06);color:#fff;font-size:clamp(13px,2vw,16px);cursor:pointer;">⏸ 暂停 (P)</button>
 </div>
 
 <canvas id="game-canvas"></canvas>
@@ -219,7 +220,7 @@ body {
 <!-- 暂停 -->
 <div class="overlay hidden" id="pauseOverlay">
     <h2>暂停中</h2>
-    <div class="hint">按 空格 继续</div>
+    <div class="hint">点击覆盖层 或按 P / 空格 继续</div>
 </div>
 
 <!-- 过关 -->
@@ -229,8 +230,54 @@ body {
     <div class="hint">按 回车 下一关</div>
 </div>
 
+<button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+
 <script>
 (function() {
+    // ==== 音效工具（WebAudio 合成，无外部文件）====
+    var SFX = (function(){
+        var on = localStorage.getItem('yychat_sfx') !== 'off';
+        var ctx = null;
+        function tone(freq, dur, type, vol, when){
+            if(!on) return;
+            try{
+                ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+                if(ctx.state === 'suspended') ctx.resume();
+                var o = ctx.createOscillator(), g = ctx.createGain();
+                o.type = type||'sine'; o.frequency.value = freq;
+                g.gain.setValueAtTime(vol||0.15, ctx.currentTime + (when||0));
+                g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (when||0) + dur);
+                o.connect(g); g.connect(ctx.destination);
+                o.start(ctx.currentTime + (when||0)); o.stop(ctx.currentTime + (when||0) + dur);
+            }catch(e){}
+        }
+        return {
+            toggle: function(){ on = !on; localStorage.setItem('yychat_sfx', on?'on':'off'); return on; },
+            isOn: function(){ return on; },
+            click:   function(){ tone(600,0.06,'triangle',0.12); },
+            pop:     function(){ tone(880,0.05,'sine',0.12); },
+            correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
+            wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+            win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
+            lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
+            tick:    function(){ tone(1000,0.03,'square',0.05); }
+        };
+    })();
+
+    function confetti(){
+        var emojis = ['🎉','⭐','✨','🎊','🌈','🎈'];
+        for(var i=0;i<24;i++){
+            var s = document.createElement('div');
+            s.textContent = emojis[i%emojis.length];
+            s.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;font-size:'+(14+Math.random()*18)+'px;left:'+(Math.random()*90+5)+'vw;top:-30px;transition:transform 2.4s cubic-bezier(.3,.6,.6,1),opacity 2.4s';
+            document.body.appendChild(s);
+            (function(el,dx,rot){
+                setTimeout(function(){ el.style.transform='translateY('+(window.innerHeight+40)+'px) translateX('+dx+'px) rotate('+rot+'deg)'; },30);
+                setTimeout(function(){ el.remove(); },2600);
+            })(s, Math.random()*200-100, Math.random()*720-360);
+        }
+    }
+
     var canvas = document.getElementById('game-canvas');
     var ctx = canvas.getContext('2d');
     var levelNumEl = document.getElementById('levelNum');
@@ -302,6 +349,11 @@ body {
         stopTimer();
         seconds = 0;
         timerEl.textContent = '0:00';
+        resumeTimer();
+    }
+
+    function resumeTimer() {
+        stopTimer();
         timerInterval = setInterval(function() {
             seconds++;
             timerEl.textContent = formatTime(seconds);
@@ -645,6 +697,7 @@ body {
         pipe.rotation = (pipe.rotation + 1) % 4;
         moves++;
         moveCountEl.textContent = moves;
+        SFX.tick(); // 旋转音效
 
         // 检查连通
         var connected = checkWaterFlow();
@@ -665,7 +718,19 @@ body {
     function winLevel() {
         playing = false;
         stopTimer();
-        winStats.textContent = moves + ' 步，用时 ' + formatTime(seconds);
+        SFX.win();
+        confetti();
+        // 最佳记录（按难度，记最短用时）
+        var bestKey = 'yychat_best_pipe_' + difficulty;
+        var best = parseInt(localStorage.getItem(bestKey) || '0', 10);
+        var isRecord = !best || seconds < best;
+        if (isRecord) { best = seconds; localStorage.setItem(bestKey, String(best)); }
+        // 星级（按用时相对难度基准）
+        var l1 = gridSize * 10, l2 = gridSize * 20;
+        var stars = seconds <= l1 ? '⭐⭐⭐' : (seconds <= l2 ? '⭐⭐☆' : '⭐☆☆');
+        winStats.innerHTML = '<div style="font-size:clamp(24px,5vw,40px)">' + stars + '</div>' +
+            moves + ' 步，用时 ' + formatTime(seconds) + '<br>' +
+            '<span style="font-size:clamp(13px,2.2vw,18px);color:#ffd700">🏆 最佳：' + formatTime(best) + (isRecord ? ' · 🎉 新纪录！' : '') + '</span>';
         winOverlay.classList.remove('hidden');
     }
 
@@ -685,7 +750,19 @@ body {
         cursorR = sourceR;
         cursorC = sourceC;
 
-        // 初始检查连通（应该不通）
+        // 确保开局不连通：若已连通则重新随机旋转至少一格，循环直到开局不连通
+        var guard = 0;
+        while (checkWaterFlow() && guard++ < 300) {
+            var pr = Math.floor(Math.random() * gridSize);
+            var pc = Math.floor(Math.random() * gridSize);
+            var pp = pipes[pr][pc];
+            if (!pp.type || pp.type === 'cross') continue;
+            var oldRot = pp.rotation;
+            var cnt = 0;
+            do { pp.rotation = Math.floor(Math.random() * 4); cnt++; } while (pp.rotation === oldRot && cnt < 20);
+        }
+
+        // 初始检查连通（应该不通），刷新 filled 状态供绘制
         checkWaterFlow();
         startTimer();
         draw();
@@ -701,9 +778,11 @@ body {
         if (paused) {
             paused = false;
             pauseOverlay.classList.add('hidden');
+            resumeTimer(); // 恢复计时
         } else {
             paused = true;
             pauseOverlay.classList.remove('hidden');
+            stopTimer(); // 暂停时停止计时累加
         }
     }
 
@@ -734,6 +813,12 @@ body {
                     rotatePipe();
                 }
             }
+            return;
+        }
+
+        if (key === 'p' || key === 'P') {
+            e.preventDefault();
+            if (playing) togglePause();
             return;
         }
 
@@ -797,6 +882,19 @@ body {
       else startGame();
     });
   });
+
+    // 暂停按钮
+    var pauseBtn = document.getElementById('pauseBtn');
+    if (pauseBtn) {
+        pauseBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            if (playing) togglePause();
+        });
+    }
+
+    // 静音按钮
+    var sfxBtn = document.getElementById('sfxBtn');
+    if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
     })();
 </script>
 </body>
