@@ -18,8 +18,8 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .board-wrap{position:relative;width:min(88vw,440px);aspect-ratio:1}
 .bg-grid{position:absolute;inset:0;display:grid;gap:clamp(6px,1vw,10px);padding:clamp(6px,1vw,10px);background:#3a3a5e;border-radius:12px}
 .bg-cell{background:rgba(255,255,255,.08);border-radius:8px}
-.tiles{position:absolute;inset:0;display:grid;gap:clamp(6px,1vw,10px);padding:clamp(6px,1vw,10px)}
-.tile{display:flex;align-items:center;justify-content:center;font-weight:bold;border-radius:8px;background:#cdc1b4;color:#776e65;transition:transform .14s ease, background .14s ease, color .14s ease, font-size .14s ease;font-size:clamp(22px,6vw,44px)}
+.tiles{position:absolute;inset:0;padding:clamp(6px,1vw,10px)}
+.tile{position:absolute;top:0;left:0;display:flex;align-items:center;justify-content:center;font-weight:bold;border-radius:8px;background:#cdc1b4;color:#776e65;transition:transform .13s ease-in-out, background .15s ease, color .15s ease;font-size:clamp(22px,6vw,44px);will-change:transform}
 .tile[data-v="2"]   {background:#efe6db;color:#6d6157}
 .tile[data-v="4"]   {background:#ecd9c0;color:#6d6157}
 .tile[data-v="8"]   {background:#f2cf9f;color:#5d4a32}
@@ -32,10 +32,11 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .tile[data-v="1024"]{background:#8f73c9;color:#fff;font-size:clamp(14px,4vw,30px)}
 .tile[data-v="2048"]{background:#7a5cbf;color:#fff;font-size:clamp(14px,4vw,30px);box-shadow:0 0 14px rgba(122,92,191,.45)}
 .tile[data-v="4096"], .tile[data-v="8192"], .tile[data-v="16384"]{background:#4a4458;color:#fff;font-size:clamp(14px,4vw,28px)}
-.tile.spawn{animation:spawn .15s ease-out}
-@keyframes spawn{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
-.tile.merged{animation:pulse .18s ease}
-@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.05)}100%{transform:scale(1)}}
+/* scale 是独立 CSS 属性，不会覆盖定位用的 transform:translate */
+.tile.spawn{animation:spawn .16s ease-out}
+@keyframes spawn{0%{scale:.7;opacity:0}100%{scale:1;opacity:1}}
+.tile.merged{animation:pulse .2s ease}
+@keyframes pulse{0%{scale:1}50%{scale:1.08}100%{scale:1}}
 
 .overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:20px}
 .overlay.hidden{display:none}
@@ -206,30 +207,95 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     wonFlag = false;
     beatRecord = false;
     scoreEl.textContent = '0';
-    var spawnCells = [];
-    var t = addRandomTile(); if (t) spawnCells.push(t[0] + ',' + t[1]);
-    t = addRandomTile(); if (t) spawnCells.push(t[0] + ',' + t[1]);
+    clearTiles();
+    layoutMetrics();
+    var t = addRandomTile(); if (t) createTile(t[0], t[1], grid[t[0]][t[1]], true);
+    t = addRandomTile(); if (t) createTile(t[0], t[1], grid[t[0]][t[1]], true);
     state = 'playing';
-    render(spawnCells, []);
   }
 
-  function render(spawnList, mergedList) {
-    tilesEl.innerHTML = '';
-    var spawnSet = {};
-    var mergedSet = {};
-    (spawnList || []).forEach(function(k) { spawnSet[k] = true; });
-    (mergedList || []).forEach(function(k) { mergedSet[k] = true; });
-    for (var r = 0; r < size; r++) for (var c = 0; c < size; c++) {
-      if (grid[r][c] === 0) continue;
-      var div = document.createElement('div');
-      div.className = 'tile';
-      div.dataset.v = grid[r][c];
-      div.textContent = grid[r][c];
-      if (spawnSet[r + ',' + c]) div.classList.add('spawn');
-      else if (mergedSet[r + ',' + c]) div.classList.add('merged');
-      tilesEl.appendChild(div);
+  // ---- tile DOM：绝对定位 + 滑动动画（方块连续移动，不再是整盘瞬移重画）----
+  var tiles = {};   // "r,c" -> {el, val, r, c}
+  var cellPx = 44, gapPx = 8, padPx = 8;
+
+  function layoutMetrics() {
+    try {
+      var cs = getComputedStyle(tilesEl);
+      padPx = parseFloat(cs.paddingLeft) || 8;
+      gapPx = parseFloat(cs.columnGap || cs.gap) || 8;
+    } catch (e) { padPx = 8; gapPx = 8; }
+    var W = (tilesEl && tilesEl.clientWidth) || 440;
+    var v = (W - padPx * 2 - gapPx * (size - 1)) / size;
+    cellPx = (isFinite(v) && v > 10) ? v : 44;
+  }
+  function placeTile(t, r, c, instant) {
+    t.r = r; t.c = c;
+    var x = padPx + c * (cellPx + gapPx);
+    var y = padPx + r * (cellPx + gapPx);
+    if (instant) {
+      t.el.style.transition = 'none';
+      t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      void t.el.offsetWidth;
+      t.el.style.transition = '';
+    } else {
+      t.el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
     }
+    t.el.style.width = cellPx + 'px';
+    t.el.style.height = cellPx + 'px';
+  }
+  function createTile(r, c, val, spawn) {
+    var el = document.createElement('div');
+    el.className = 'tile' + (spawn ? ' spawn' : '');
+    el.dataset.v = val;
+    el.textContent = val;
+    tilesEl.appendChild(el);
+    var t = { el: el, val: val, r: r, c: c };
+    placeTile(t, r, c, true);
+    tiles[r + ',' + c] = t;
+    return t;
+  }
+  function clearTiles() {
+    tilesEl.innerHTML = '';
+    tiles = {};
+  }
+  // 一次移动的动画：平移块滑到新位置；合并的两块叠到同一格后弹出合并值；新块淡入
+  // 注意必须先抓取合并双方引用再处理平移，否则平移目标格会覆盖合并源的映射（如 [2,2,4,0] 左滑）
+  function animateMove(origMoves, origMerges, spawnCell) {
+    var pending = [];
+    origMerges.forEach(function(m) {
+      var ta = tiles[m.far + ',' + m.fac];
+      var tb = tiles[m.fbr + ',' + m.fbc];
+      if (!ta || !tb) return;
+      delete tiles[m.far + ',' + m.fac];
+      delete tiles[m.fbr + ',' + m.fbc];
+      pending.push({ keep: ta, drop: tb, val: m.val, tr: m.tr, tc: m.tc });
+    });
+    origMoves.forEach(function(m) {
+      var t = tiles[m.fr + ',' + m.fc];
+      if (!t) return;
+      delete tiles[m.fr + ',' + m.fc];
+      tiles[m.tr + ',' + m.tc] = t;
+      placeTile(t, m.tr, m.tc, false);
+    });
+    pending.forEach(function(p) {
+      tiles[p.tr + ',' + p.tc] = p.keep;
+      placeTile(p.keep, p.tr, p.tc, false);
+      placeTile(p.drop, p.tr, p.tc, false);
+    });
     scoreEl.textContent = score;
+    inputLocked = true;
+    setTimeout(function() {
+      pending.forEach(function(p) {
+        if (p.drop.el.parentNode && p.drop.el.remove) p.drop.el.remove();
+        p.keep.val = p.val;
+        p.keep.el.dataset.v = p.val;
+        p.keep.el.textContent = p.val;
+        p.keep.el.classList.add('merged');
+        setTimeout(function() { p.keep.el.classList.remove('merged'); }, 220);
+      });
+      if (spawnCell) createTile(spawnCell[0], spawnCell[1], grid[spawnCell[0]][spawnCell[1]], true);
+      inputLocked = false;
+    }, 130);
   }
 
   function addRandomTile() {
@@ -244,32 +310,38 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     return rc;
   }
 
-  // 将一行向左合并一次（核心算法）
+  // 将一行向左合并一次（核心算法）；moves/merges 记录每块的来源列→目标列，供滑动动画使用
   function slideLeft(row) {
     // 经典两步法：先把非零元素挤到一端，再合并相邻相同
     var filtered = [];
+    var src = []; // 每个非零元素的来源列
     for (var i = 0; i < row.length; i++) {
-      if (row[i] !== 0) filtered.push(row[i]);
+      if (row[i] !== 0) { filtered.push(row[i]); src.push(i); }
     }
     var out = [];
     var mergedIdx = [];
+    var moves = [];   // {from, to} 单块平移
+    var merges = [];  // {fromA, fromB, to, val} 两块合并成一
     var j = 0;
     while (j < filtered.length) {
       if (j + 1 < filtered.length && filtered[j + 1] === filtered[j]) {
         var merged = filtered[j] * 2;
         out.push(merged);
+        var to = out.length - 1;
+        merges.push({ fromA: src[j], fromB: src[j + 1], to: to, val: merged });
         score += merged;
-        mergedIdx.push(out.length - 1);
+        mergedIdx.push(to);
         if (merged === 2048) won2048 = true;
         j += 2;
       } else {
         out.push(filtered[j]);
+        moves.push({ from: src[j], to: out.length - 1 });
         j++;
       }
     }
     // 尾部补 0 到原始长度
     while (out.length < row.length) out.push(0);
-    return { row: out, merged: mergedIdx };
+    return { row: out, merged: mergedIdx, moves: moves, merges: merges };
   }
 
   function rotateCW(g) {
@@ -291,12 +363,14 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     for (var i = 0; i < rotations; i++) g = rotateCW(g);
 
     var changed = false;
-    var mergedCells = []; // 旋转视角下的合并格坐标
+    var mvCells = [];   // 旋转视角：单块平移
+    var mgCells = [];   // 旋转视角：两块合并
     for (var r = 0; r < size; r++) {
       var before = g[r].slice();
       var res = slideLeft(before);
       g[r] = res.row;
-      res.merged.forEach(function(c) { mergedCells.push([r, c]); });
+      res.moves.forEach(function(mv) { mvCells.push({ r: r, fc: mv.from, tc: mv.to }); });
+      res.merges.forEach(function(mg) { mgCells.push({ r: r, fa: mg.fromA, fb: mg.fromB, tc: mg.to, val: mg.val }); });
       if (!changed) {
         for (var c = 0; c < size; c++) if (before[c] !== g[r][c]) { changed = true; break; }
       }
@@ -305,22 +379,27 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 
     if (!changed) return false;
 
-    // 把旋转视角坐标映射回原始棋盘坐标：
-    // rotateCW 1 次映射 original(i,j)->(j,n-1-i)，按 rotations 次数求逆映射
-    var mergedOrig = mergedCells.map(function(cell) {
-      var a = cell[0], b = cell[1];
-      if (rotations === 0) return a + ',' + b;
-      if (rotations === 1) return (size - 1 - b) + ',' + a;
-      if (rotations === 2) return (size - 1 - a) + ',' + (size - 1 - b);
-      return b + ',' + (size - 1 - a);
+    // 旋转视角坐标 → 原始棋盘坐标（rotateCW 的逆映射）
+    function invR(a, b) {
+      if (rotations === 0) return [a, b];
+      if (rotations === 1) return [size - 1 - b, a];
+      if (rotations === 2) return [size - 1 - a, size - 1 - b];
+      return [b, size - 1 - a];
+    }
+    var origMoves = mvCells.map(function(mv) {
+      var f = invR(mv.r, mv.fc), t = invR(mv.r, mv.tc);
+      return { fr: f[0], fc: f[1], tr: t[0], tc: t[1] };
+    });
+    var origMerges = mgCells.map(function(mg) {
+      var fa = invR(mg.r, mg.fa), fb = invR(mg.r, mg.fb), t = invR(mg.r, mg.tc);
+      return { far: fa[0], fac: fa[1], fbr: fb[0], fbc: fb[1], tr: t[0], tc: t[1], val: mg.val };
     });
 
     grid = g;
     saveBest();
     var sp = addRandomTile();
-    var spawnCells = sp ? [sp[0] + ',' + sp[1]] : [];
-    if (mergedCells.length > 0) SFX.pop();
-    render(spawnCells, mergedOrig);
+    if (mgCells.length > 0) SFX.pop();
+    animateMove(origMoves, origMerges, sp);
 
     // 检查状态
     if (won2048 && state === 'playing') {
@@ -460,6 +539,16 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   // 初始
   size = 4;
   loadBest();
+
+  // 窗口缩放：按新尺寸重排所有方块
+  var rsT = null;
+  window.addEventListener('resize', function() {
+    clearTimeout(rsT);
+    rsT = setTimeout(function() {
+      layoutMetrics();
+      for (var k in tiles) { var t = tiles[k]; placeTile(t, t.r, t.c, true); }
+    }, 100);
+  });
 
   // 静音按钮
   var sfxBtn = document.getElementById('sfxBtn');
