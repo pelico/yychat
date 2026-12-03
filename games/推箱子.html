@@ -179,13 +179,12 @@ body {
     .touch-controls { display: flex; justify-content: center; }
 }
 
-/* 动物角色选择器 */
-#charBtn{position:fixed;top:10px;left:10px;z-index:99999;font-size:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:10px;cursor:pointer;width:40px;height:40px;line-height:1;padding:0}
-#charPicker{position:fixed;top:58px;left:10px;z-index:99999;background:rgba(10,16,32,.96);border:1px solid rgba(78,204,163,.5);border-radius:12px;padding:8px;display:none;grid-template-columns:repeat(3,46px);gap:6px}
-#charPicker.open{display:grid}
-#charPicker button{font-size:24px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:10px;cursor:pointer;height:46px;line-height:1;padding:0}
-#charPicker button.active{border-color:#4ecca3;background:rgba(78,204,163,.2)}
-#charPicker .char-title{grid-column:1/-1;font-size:12px;color:rgba(255,255,255,.6);text-align:center}
+/* 动物角色栏（画布下方平铺常驻，随时切换） */
+#charBar{display:flex;gap:8px;margin:8px 0 4px;justify-content:center;align-items:center;flex-wrap:wrap}
+#charBar .char-label{font-size:clamp(12px,2vw,14px);color:rgba(255,255,255,.55)}
+#charBar button{font-size:clamp(20px,4vw,26px);width:clamp(38px,7vw,46px);height:clamp(38px,7vw,46px);line-height:1;padding:0;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.15);border-radius:12px;cursor:pointer;transition:all .15s}
+#charBar button:hover{border-color:rgba(78,204,163,.6)}
+#charBar button.active{border-color:#4ecca3;background:rgba(78,204,163,.22);box-shadow:0 0 10px rgba(78,204,163,.35)}
 </style>
 </head>
 <body>
@@ -197,6 +196,8 @@ body {
 </div>
 
 <canvas id="game-canvas"></canvas>
+
+<div id="charBar"><span class="char-label">角色:</span></div>
 
 <div class="touch-controls">
     <div class="touch-grid">
@@ -215,7 +216,7 @@ body {
 <!-- 开始界面 -->
 <div class="overlay" id="startOverlay">
     <h2>推箱子</h2>
-    <div class="sub">把箱子推到目标位置<br>方向键移动，空格暂停<br>点左上角按钮，随时换动物角色</div>
+    <div class="sub">把箱子推到目标位置<br>方向键移动，空格暂停<br>点下方动物头像，随时换角色</div>
     <div class="diff-row">
         <button class="diff-btn active" data-diff="easy">简单</button>
         <button class="diff-btn" data-diff="medium">普通</button>
@@ -246,8 +247,6 @@ body {
 </div>
 
 <button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
-<button id="charBtn" title="换动物角色">🦖</button>
-<div id="charPicker"></div>
 
 <script>
 (function() {
@@ -371,17 +370,17 @@ body {
         ],
         [
             "########",
-            "#  .   #",
-            "# #### #",
-            "#  $$  #",
-            "## @  ##",
-            " ######"
+            "# ..   #",
+            "#  ##  #",
+            "# $  $ #",
+            "#  @   #",
+            "########"
         ],
         [
             "########",
             "#..    #",
-            "#  $$  #",
-            "## ## ##",
+            "# #  # #",
+            "# $  $ #",
             "#   @  #",
             "########"
         ]
@@ -447,7 +446,7 @@ body {
     var gridRows = 0;
     var gridCols = 0;
 
-    // ==== 动物角色（含恐龙），左上角按钮随时切换 ====
+    // ==== 动物角色（含恐龙），画布下方平铺常驻可切换 ====
     var CHARACTERS = [
         {e:'🦖', n:'恐龙'},
         {e:'🐰', n:'兔子'},
@@ -458,14 +457,11 @@ body {
     ];
     var charIdx = parseInt(localStorage.getItem('yychat_sokoban_char') || '0', 10);
     if (!(charIdx >= 0 && charIdx < CHARACTERS.length)) charIdx = 0;
-    var charBtn = document.getElementById('charBtn');
-    var charPicker = document.getElementById('charPicker');
-    function buildCharPicker() {
-        charPicker.innerHTML = '';
-        var title = document.createElement('div');
-        title.className = 'char-title';
-        title.textContent = '选择你的小动物';
-        charPicker.appendChild(title);
+    var charBar = document.getElementById('charBar');
+    function buildCharBar() {
+        var label = charBar.querySelector('.char-label');
+        charBar.innerHTML = '';
+        if (label) charBar.appendChild(label);
         CHARACTERS.forEach(function(ch, i) {
             var b = document.createElement('button');
             b.textContent = ch.e;
@@ -474,31 +470,20 @@ body {
             b.addEventListener('click', function(ev) {
                 ev.stopPropagation();
                 setChar(i);
-                charPicker.classList.remove('open');
             });
-            charPicker.appendChild(b);
+            charBar.appendChild(b);
         });
     }
     function setChar(i) {
         charIdx = i;
         localStorage.setItem('yychat_sokoban_char', String(i));
-        charBtn.textContent = CHARACTERS[charIdx].e;
-        buildCharPicker();
+        buildCharBar();
         if (playing && !paused) draw();
         SFX.pop();
     }
     function cycleChar() {
         setChar((charIdx + 1) % CHARACTERS.length);
     }
-    charBtn.addEventListener('click', function(ev) {
-        ev.stopPropagation();
-        charPicker.classList.toggle('open');
-    });
-    document.addEventListener('click', function(ev) {
-        if (charPicker.classList.contains('open') && !charPicker.contains(ev.target) && ev.target !== charBtn) {
-            charPicker.classList.remove('open');
-        }
-    });
 
     // 难度选择
     var diffBtns = document.querySelectorAll('.diff-btn');
@@ -555,7 +540,7 @@ body {
 
     function calcCellSize() {
         var maxW = window.innerWidth * 0.88;
-        var maxH = window.innerHeight * 0.62;
+        var maxH = window.innerHeight * 0.56;
         cellSize = Math.floor(Math.min(maxW / gridCols, maxH / gridRows));
         cellSize = Math.max(cellSize, 28);
         canvas.width = cellSize * gridCols;
@@ -866,8 +851,7 @@ body {
     var sfxBtn = document.getElementById('sfxBtn');
     if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
     // 动物角色初始化
-    charBtn.textContent = CHARACTERS[charIdx].e;
-    buildCharPicker();
+    buildCharBar();
     })();
 </script>
 </body>
