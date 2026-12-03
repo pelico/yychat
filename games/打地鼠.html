@@ -17,7 +17,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .hole.cursor{border-color:#4ecca3;box-shadow:0 0 16px rgba(78,204,163,.4)}
 .mole{font-size:clamp(36px,10vw,64px);position:absolute;bottom:-100%;transition:bottom .25s ease-out;line-height:1}
 .hole.whacked .mole{bottom:10%}
-.hole.whacked::after{content:'💥';position:absolute;font-size:clamp(28px,7vw,48px);z-index:2;animation:popFade .4s ease forwards}
+.hole.whacked::after{content:'💥';position:absolute;font-size:clamp(32px,8vw,56px);z-index:2;animation:popFade .55s ease forwards}
 .hole.miss::after{content:'❌';position:absolute;font-size:clamp(20px,5vw,36px);z-index:2;animation:popFade .3s ease forwards}
 @keyframes popFade{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
 .controls{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;width:min(32vw,140px);height:min(32vw,140px);margin-top:1vh;flex-shrink:0}
@@ -64,12 +64,16 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 body.shake{animation:shake .18s ease}
 @keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,1px)}}
 
-/* 命中时锤子 emoji 的 pop */
-.hole.whacked .mole{animation:whackPop .28s ease forwards}
-@keyframes whackPop{0%{transform:scale(1) rotate(0)}40%{transform:scale(1.3) rotate(-10deg)}100%{transform:scale(.3) rotate(20deg);opacity:0}}
+/* 命中：锤子砸下 + 地鼠被压扁变晕（保持可见片刻，让孩子看到"锤到了"） */
+.hole.whacked .mole{animation:whackSquash .45s ease-out forwards}
+@keyframes whackSquash{0%{transform:scale(1) rotate(0)}45%{transform:scale(1.3,.55) rotate(-10deg)}100%{transform:scale(1.15,.65) rotate(-4deg)}}
 
-/* 地鼠探头更有弹性 */
-.hole.active .mole{animation:molePop .35s cubic-bezier(.34,1.56,.64,1)}
+/* 锤子从上方砸下来的动画 */
+.hammer{position:absolute;top:-6%;left:60%;font-size:clamp(30px,8vw,52px);z-index:3;pointer-events:none;transform-origin:70% 80%;animation:hammerSwing .38s ease-in forwards}
+@keyframes hammerSwing{0%{transform:translate(-50%,-140%) rotate(-75deg);opacity:0}30%{opacity:1}55%{transform:translate(-50%,0) rotate(8deg);opacity:1}100%{transform:translate(-50%,-8%) rotate(-2deg);opacity:0}}
+
+/* 地鼠探头更有弹性；动画结束后靠 bottom:10% 停在洞口（否则会立刻滑回去） */
+.hole.active .mole{bottom:10%;animation:molePop .35s cubic-bezier(.34,1.56,.64,1)}
 @keyframes molePop{0%{bottom:-100%}60%{bottom:18%}100%{bottom:10%}}
 </style>
 </head>
@@ -133,6 +137,7 @@ body.shake{animation:shake .18s ease}
       pop:     function(){ tone(880,0.05,'sine',0.12); },
       correct: function(){ tone(523,0.09,'sine',0.18); tone(659,0.09,'sine',0.18,0.08); tone(784,0.14,'sine',0.18,0.16); },
       wrong:   function(){ tone(220,0.18,'sawtooth',0.12); tone(180,0.22,'sawtooth',0.10,0.08); },
+      thud:    function(){ tone(160,0.1,'square',0.22); tone(80,0.18,'sine',0.2,0.02); },
       win:     function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.15,'sine',0.2,i*0.11); }); },
       lose:    function(){ [400,330,260,180].forEach(function(f,i){ tone(f,0.18,'triangle',0.15,i*0.13); }); },
       tick:    function(){ tone(1000,0.03,'square',0.05); }
@@ -170,12 +175,11 @@ body.shake{animation:shake .18s ease}
   var GAME_TIME = 30;
   var MOLE_EMOJIS = ['🐹','🐿️','🐻'];
 
-  // Difficulty: how long moles stay (ms), spawn interval range (ms)
-  // 放慢节奏：停留时间加长约 50%，冒出间隔加长约 40%，孩子更容易看清和反应
+  // 再放慢一档：地鼠停留更久、冒出间隔更大，孩子看得清、来得及反应
   var DIFFS = [
-    {name:'简单', moleTime:3000, spawnMin:1200, spawnMax:2000, maxActive:1},
-    {name:'普通', moleTime:2200, spawnMin:900, spawnMax:1600, maxActive:2},
-    {name:'困难', moleTime:1400, spawnMin:600, spawnMax:1100, maxActive:3}
+    {name:'简单', moleTime:4500, spawnMin:1800, spawnMax:2800, maxActive:1},
+    {name:'普通', moleTime:3200, spawnMin:1300, spawnMax:2100, maxActive:2},
+    {name:'困难', moleTime:2200, spawnMin:900, spawnMax:1500, maxActive:3}
   ];
 
   var state = 'menu'; // menu, countdown, playing, result
@@ -346,9 +350,19 @@ body.shake{animation:shake .18s ease}
 
     if (hole.active) {
       // Hit!
-      SFX.pop();
+      SFX.thud();
       hole.el.classList.remove('active');
       hole.el.classList.add('whacked');
+      // 被砸晕的表情，让"锤到了"看得见
+      hole.moleEl.textContent = '😵';
+
+      // —— 动效：锤子从上方砸下来 ——
+      var ham = document.createElement('div');
+      ham.className = 'hammer';
+      ham.textContent = '🔨';
+      hole.el.appendChild(ham);
+      setTimeout(function(){ ham.remove(); }, 480);
+
       var gained = 10 + combo * 2;
       score += gained;
       combo++;
@@ -376,8 +390,8 @@ body.shake{animation:shake .18s ease}
       document.body.classList.add('shake');
 
       hideMole(idx, true);
-      // 300ms 后移除 whacked（最短生成间隔已放慢到 600ms，不会遮挡新地鼠）
-      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 300);
+      // 压扁的晕脸保持 650ms 再滑落回洞里（最短生成间隔已放缓到 900ms，不会遮挡新地鼠）
+      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 650);
     } else {
       // Miss
       SFX.click();
