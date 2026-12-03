@@ -43,18 +43,18 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .timer{font-size:clamp(16px,2.5vw,24px);color:#4ecca3;margin:8px 0}
 .win-emoji{font-size:clamp(40px,8vw,72px);margin-bottom:8px}
 
-/* 动物角色选择器 */
-#charBtn{position:fixed;top:10px;left:10px;z-index:99999;font-size:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:10px;cursor:pointer;width:40px;height:40px;line-height:1;padding:0}
-#charPicker{position:fixed;top:58px;left:10px;z-index:99999;background:rgba(10,16,32,.96);border:1px solid rgba(78,204,163,.5);border-radius:12px;padding:8px;display:none;grid-template-columns:repeat(3,46px);gap:6px}
-#charPicker.open{display:grid}
-#charPicker button{font-size:24px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:10px;cursor:pointer;height:46px;line-height:1;padding:0}
-#charPicker button.active{border-color:#4ecca3;background:rgba(78,204,163,.2)}
-#charPicker .char-title{grid-column:1/-1;font-size:12px;color:rgba(255,255,255,.6);text-align:center}
+/* 动物角色栏（画布下方平铺常驻，随时切换） */
+#charBar{display:flex;gap:8px;margin:6px 0 2px;justify-content:center;align-items:center;flex-wrap:wrap}
+#charBar .char-label{font-size:clamp(12px,2vw,14px);color:rgba(255,255,255,.55)}
+#charBar button{font-size:clamp(20px,4vw,26px);width:clamp(38px,7vw,46px);height:clamp(38px,7vw,46px);line-height:1;padding:0;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.15);border-radius:12px;cursor:pointer;transition:all .15s}
+#charBar button:hover{border-color:rgba(78,204,163,.6)}
+#charBar button.active{border-color:#4ecca3;background:rgba(78,204,163,.22);box-shadow:0 0 10px rgba(78,204,163,.35)}
 @media(max-height:500px){.controls{width:100px;height:100px}}
 </style>
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
+<div id="charBar"><span class="char-label">角色:</span></div>
 
 <div class="controls" id="touchControls">
   <div class="ctrl-btn empty"></div>
@@ -79,13 +79,11 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   <div class="timer" id="olTimer" style="display:none"></div>
   <div class="win-emoji" id="olStars" style="display:none"></div>
   <p id="olBest" style="display:none;color:#ffd700"></p>
-  <p class="hint" id="olHint">← → 切换难度 · 回车 或点击 开始 · 左上角换动物</p>
+  <p class="hint" id="olHint">← → 切换难度 · 回车 或点击 开始 · 点下方头像换角色</p>
   <button class="start-btn" id="startBtn">开始游戏</button>
 </div>
 
 <button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
-<button id="charBtn" title="换动物角色">🦖</button>
-<div id="charPicker"></div>
 
 <script>
 (function(){
@@ -160,7 +158,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   var startTime, elapsed, timerRAF;
   var moveCount = 0;
 
-  // ==== 动物角色（含恐龙），左上角按钮随时切换 ====
+  // ==== 动物角色（含恐龙），画布下方平铺常驻可切换 ====
   var CHARACTERS = [
     {e:'🦖', n:'恐龙'},
     {e:'🐰', n:'兔子'},
@@ -171,14 +169,12 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   ];
   var charIdx = parseInt(localStorage.getItem('yychat_maze_char') || '0', 10);
   if (!(charIdx >= 0 && charIdx < CHARACTERS.length)) charIdx = 0;
-  var charBtn = document.getElementById('charBtn');
-  var charPicker = document.getElementById('charPicker');
-  function buildCharPicker() {
-    charPicker.innerHTML = '';
-    var title = document.createElement('div');
-    title.className = 'char-title';
-    title.textContent = '选择你的小动物';
-    charPicker.appendChild(title);
+  var charBar = document.getElementById('charBar');
+  function buildCharBar() {
+    // 只保留"角色:"标签，重建按钮
+    var label = charBar.querySelector('.char-label');
+    charBar.innerHTML = '';
+    if (label) charBar.appendChild(label);
     CHARACTERS.forEach(function(ch, i) {
       var b = document.createElement('button');
       b.textContent = ch.e;
@@ -187,31 +183,20 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
       b.addEventListener('click', function(ev) {
         ev.stopPropagation();
         setChar(i);
-        charPicker.classList.remove('open');
       });
-      charPicker.appendChild(b);
+      charBar.appendChild(b);
     });
   }
   function setChar(i) {
     charIdx = i;
     localStorage.setItem('yychat_maze_char', String(i));
-    charBtn.textContent = CHARACTERS[charIdx].e;
-    buildCharPicker();
+    buildCharBar();
     if (state === 'playing' || state === 'paused') draw();
     SFX.pop();
   }
   function cycleChar() {
     setChar((charIdx + 1) % CHARACTERS.length);
   }
-  charBtn.addEventListener('click', function(ev) {
-    ev.stopPropagation();
-    charPicker.classList.toggle('open');
-  });
-  document.addEventListener('click', function(ev) {
-    if (charPicker.classList.contains('open') && !charPicker.contains(ev.target) && ev.target !== charBtn) {
-      charPicker.classList.remove('open');
-    }
-  });
 
   // --- Maze Generation (Recursive Backtracker) ---
   function generateMaze(c, r) {
@@ -263,8 +248,9 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   function resize() {
     var controlsEl = document.getElementById('touchControls');
     var ctrlH = controlsEl ? controlsEl.offsetHeight : 0;
+    var barH = charBar ? charBar.offsetHeight : 0;
     var availW = window.innerWidth * 0.92;
-    var availH = (window.innerHeight - ctrlH) * 0.82;
+    var availH = (window.innerHeight - ctrlH - barH) * 0.82;
     cellSize = Math.floor(Math.min(availW / cols, availH / rows));
     if (cellSize < 12) cellSize = 12;
     canvas.width = cellSize * cols;
@@ -469,7 +455,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     updateMenuBest();
     olBest.style.display = 'block';
     olTimer.style.display = 'none';
-    olHint.textContent = '← → 切换难度 · 回车 或点击 开始 · 左上角换动物';
+    olHint.textContent = '← → 切换难度 · 回车 或点击 开始 · 点下方头像换角色';
     diffRow.style.display = 'flex';
     updateDiffUI();
     overlay.classList.remove('hidden');
@@ -672,8 +658,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   });
 
   // Init
-  charBtn.textContent = CHARACTERS[charIdx].e;
-  buildCharPicker();
+  buildCharBar();
   showMenu();
   // Initial draw for background
   cols = DIFFS[diffIdx].cols;
