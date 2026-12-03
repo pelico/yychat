@@ -178,6 +178,14 @@ body {
 @media (max-width: 480px) {
     .touch-controls { display: flex; justify-content: center; }
 }
+
+/* 动物角色选择器 */
+#charBtn{position:fixed;top:10px;left:10px;z-index:99999;font-size:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:10px;cursor:pointer;width:40px;height:40px;line-height:1;padding:0}
+#charPicker{position:fixed;top:58px;left:10px;z-index:99999;background:rgba(10,16,32,.96);border:1px solid rgba(78,204,163,.5);border-radius:12px;padding:8px;display:none;grid-template-columns:repeat(3,46px);gap:6px}
+#charPicker.open{display:grid}
+#charPicker button{font-size:24px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:10px;cursor:pointer;height:46px;line-height:1;padding:0}
+#charPicker button.active{border-color:#4ecca3;background:rgba(78,204,163,.2)}
+#charPicker .char-title{grid-column:1/-1;font-size:12px;color:rgba(255,255,255,.6);text-align:center}
 </style>
 </head>
 <body>
@@ -207,7 +215,7 @@ body {
 <!-- 开始界面 -->
 <div class="overlay" id="startOverlay">
     <h2>推箱子</h2>
-    <div class="sub">把箱子推到目标位置<br>方向键移动，空格暂停</div>
+    <div class="sub">把箱子推到目标位置<br>方向键移动，空格暂停<br>点左上角按钮，随时换动物角色</div>
     <div class="diff-row">
         <button class="diff-btn active" data-diff="easy">简单</button>
         <button class="diff-btn" data-diff="medium">普通</button>
@@ -238,6 +246,8 @@ body {
 </div>
 
 <button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+<button id="charBtn" title="换动物角色">🦖</button>
+<div id="charPicker"></div>
 
 <script>
 (function() {
@@ -437,6 +447,59 @@ body {
     var gridRows = 0;
     var gridCols = 0;
 
+    // ==== 动物角色（含恐龙），左上角按钮随时切换 ====
+    var CHARACTERS = [
+        {e:'🦖', n:'恐龙'},
+        {e:'🐰', n:'兔子'},
+        {e:'🐱', n:'小猫'},
+        {e:'🐭', n:'老鼠'},
+        {e:'🐼', n:'熊猫'},
+        {e:'🐧', n:'企鹅'}
+    ];
+    var charIdx = parseInt(localStorage.getItem('yychat_sokoban_char') || '0', 10);
+    if (!(charIdx >= 0 && charIdx < CHARACTERS.length)) charIdx = 0;
+    var charBtn = document.getElementById('charBtn');
+    var charPicker = document.getElementById('charPicker');
+    function buildCharPicker() {
+        charPicker.innerHTML = '';
+        var title = document.createElement('div');
+        title.className = 'char-title';
+        title.textContent = '选择你的小动物';
+        charPicker.appendChild(title);
+        CHARACTERS.forEach(function(ch, i) {
+            var b = document.createElement('button');
+            b.textContent = ch.e;
+            b.title = ch.n;
+            if (i === charIdx) b.classList.add('active');
+            b.addEventListener('click', function(ev) {
+                ev.stopPropagation();
+                setChar(i);
+                charPicker.classList.remove('open');
+            });
+            charPicker.appendChild(b);
+        });
+    }
+    function setChar(i) {
+        charIdx = i;
+        localStorage.setItem('yychat_sokoban_char', String(i));
+        charBtn.textContent = CHARACTERS[charIdx].e;
+        buildCharPicker();
+        if (playing && !paused) draw();
+        SFX.pop();
+    }
+    function cycleChar() {
+        setChar((charIdx + 1) % CHARACTERS.length);
+    }
+    charBtn.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        charPicker.classList.toggle('open');
+    });
+    document.addEventListener('click', function(ev) {
+        if (charPicker.classList.contains('open') && !charPicker.contains(ev.target) && ev.target !== charBtn) {
+            charPicker.classList.remove('open');
+        }
+    });
+
     // 难度选择
     var diffBtns = document.querySelectorAll('.diff-btn');
     diffBtns.forEach(function(btn) {
@@ -561,32 +624,15 @@ body {
                     ctx.stroke();
                 }
 
-                // 玩家
+                // 玩家（动物角色 emoji）
                 if (r === playerPos.r && c === playerPos.c) {
-                    ctx.beginPath();
-                    ctx.arc(x + cellSize/2, y + cellSize/2, cellSize * 0.35, 0, Math.PI * 2);
-                    ctx.fillStyle = '#4ecca3';
-                    ctx.fill();
-                    ctx.strokeStyle = '#fff';
-                    ctx.lineWidth = 2;
-                    ctx.stroke();
-                    // 眼睛
-                    var eyeSize = cellSize * 0.06;
-                    var eyeOffX = cellSize * 0.12;
-                    var eyeOffY = cellSize * 0.06;
-                    ctx.fillStyle = '#1a1a2e';
-                    ctx.beginPath();
-                    ctx.arc(x + cellSize/2 - eyeOffX, y + cellSize/2 - eyeOffY, eyeSize, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.beginPath();
-                    ctx.arc(x + cellSize/2 + eyeOffX, y + cellSize/2 - eyeOffY, eyeSize, 0, Math.PI * 2);
-                    ctx.fill();
-                    // 微笑
-                    ctx.beginPath();
-                    ctx.arc(x + cellSize/2, y + cellSize/2 + cellSize * 0.02, cellSize * 0.15, 0.1 * Math.PI, 0.9 * Math.PI);
-                    ctx.strokeStyle = '#1a1a2e';
-                    ctx.lineWidth = 1.5;
-                    ctx.stroke();
+                    ctx.font = Math.floor(cellSize * 0.68) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.shadowColor = '#4ecca3';
+                    ctx.shadowBlur = cellSize * 0.25;
+                    ctx.fillText(CHARACTERS[charIdx].e, x + cellSize / 2, y + cellSize / 2 + cellSize * 0.03);
+                    ctx.shadowBlur = 0;
                 }
             }
         }
@@ -719,6 +765,9 @@ body {
     document.addEventListener('keydown', function(e) {
         var key = e.key;
 
+        // C 键快速切换动物角色
+        if (key === 'c' || key === 'C') { e.preventDefault(); cycleChar(); return; }
+
         if (key === 'Enter') {
             e.preventDefault();
             if (!playing) {
@@ -816,6 +865,9 @@ body {
     // 静音按钮
     var sfxBtn = document.getElementById('sfxBtn');
     if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
+    // 动物角色初始化
+    charBtn.textContent = CHARACTERS[charIdx].e;
+    buildCharPicker();
     })();
 </script>
 </body>
