@@ -571,19 +571,22 @@ var SFX = (function(){
                     cell.classList.add('selected');
                 }
 
-                function selectCell() {
-                    if (!playing || paused) return;
-                    var i = parseInt(cell.dataset.index);
-                    if (givenCells[i]) return;
-                    selectedCell = i;
-                    render();
-                }
-                // 触摸直接响应，preventDefault 防止合成 click 双触发
-                cell.addEventListener('touchstart', function(e) {
-                    e.preventDefault();
-                    selectCell();
-                }, {passive:false});
-                cell.addEventListener('click', selectCell);
+                // var 是函数级作用域，循环结束后 cell/idx 都指向最后一格，
+                // 闭包直接引用会导致点任意格都选中右下角 —— 用 IIFE 按格捕获
+                (function bindCell(el, i) {
+                    function selectCell() {
+                        if (!playing || paused) return;
+                        if (givenCells[i]) return;
+                        selectedCell = i;
+                        render();
+                    }
+                    // 触摸直接响应，preventDefault 防止合成 click 双触发
+                    el.addEventListener('touchstart', function(e) {
+                        e.preventDefault();
+                        selectCell();
+                    }, {passive:false});
+                    el.addEventListener('click', selectCell);
+                })(cell, idx);
 
                 boardEl.appendChild(cell);
             }
