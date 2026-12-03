@@ -42,6 +42,14 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 
 .timer{font-size:clamp(16px,2.5vw,24px);color:#4ecca3;margin:8px 0}
 .win-emoji{font-size:clamp(40px,8vw,72px);margin-bottom:8px}
+
+/* 动物角色选择器 */
+#charBtn{position:fixed;top:10px;left:10px;z-index:99999;font-size:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:10px;cursor:pointer;width:40px;height:40px;line-height:1;padding:0}
+#charPicker{position:fixed;top:58px;left:10px;z-index:99999;background:rgba(10,16,32,.96);border:1px solid rgba(78,204,163,.5);border-radius:12px;padding:8px;display:none;grid-template-columns:repeat(3,46px);gap:6px}
+#charPicker.open{display:grid}
+#charPicker button{font-size:24px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:10px;cursor:pointer;height:46px;line-height:1;padding:0}
+#charPicker button.active{border-color:#4ecca3;background:rgba(78,204,163,.2)}
+#charPicker .char-title{grid-column:1/-1;font-size:12px;color:rgba(255,255,255,.6);text-align:center}
 @media(max-height:500px){.controls{width:100px;height:100px}}
 </style>
 </head>
@@ -71,11 +79,13 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   <div class="timer" id="olTimer" style="display:none"></div>
   <div class="win-emoji" id="olStars" style="display:none"></div>
   <p id="olBest" style="display:none;color:#ffd700"></p>
-  <p class="hint" id="olHint">← → 切换难度 · 回车 或点击 开始</p>
+  <p class="hint" id="olHint">← → 切换难度 · 回车 或点击 开始 · 左上角换动物</p>
   <button class="start-btn" id="startBtn">开始游戏</button>
 </div>
 
 <button id="sfxBtn" title="音效开关" style="position:fixed;top:10px;right:10px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+<button id="charBtn" title="换动物角色">🦖</button>
+<div id="charPicker"></div>
 
 <script>
 (function(){
@@ -149,6 +159,59 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   var goalR, goalC;
   var startTime, elapsed, timerRAF;
   var moveCount = 0;
+
+  // ==== 动物角色（含恐龙），左上角按钮随时切换 ====
+  var CHARACTERS = [
+    {e:'🦖', n:'恐龙'},
+    {e:'🐰', n:'兔子'},
+    {e:'🐱', n:'小猫'},
+    {e:'🐭', n:'老鼠'},
+    {e:'🐼', n:'熊猫'},
+    {e:'🐧', n:'企鹅'}
+  ];
+  var charIdx = parseInt(localStorage.getItem('yychat_maze_char') || '0', 10);
+  if (!(charIdx >= 0 && charIdx < CHARACTERS.length)) charIdx = 0;
+  var charBtn = document.getElementById('charBtn');
+  var charPicker = document.getElementById('charPicker');
+  function buildCharPicker() {
+    charPicker.innerHTML = '';
+    var title = document.createElement('div');
+    title.className = 'char-title';
+    title.textContent = '选择你的小动物';
+    charPicker.appendChild(title);
+    CHARACTERS.forEach(function(ch, i) {
+      var b = document.createElement('button');
+      b.textContent = ch.e;
+      b.title = ch.n;
+      if (i === charIdx) b.classList.add('active');
+      b.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        setChar(i);
+        charPicker.classList.remove('open');
+      });
+      charPicker.appendChild(b);
+    });
+  }
+  function setChar(i) {
+    charIdx = i;
+    localStorage.setItem('yychat_maze_char', String(i));
+    charBtn.textContent = CHARACTERS[charIdx].e;
+    buildCharPicker();
+    if (state === 'playing' || state === 'paused') draw();
+    SFX.pop();
+  }
+  function cycleChar() {
+    setChar((charIdx + 1) % CHARACTERS.length);
+  }
+  charBtn.addEventListener('click', function(ev) {
+    ev.stopPropagation();
+    charPicker.classList.toggle('open');
+  });
+  document.addEventListener('click', function(ev) {
+    if (charPicker.classList.contains('open') && !charPicker.contains(ev.target) && ev.target !== charBtn) {
+      charPicker.classList.remove('open');
+    }
+  });
 
   // --- Maze Generation (Recursive Backtracker) ---
   function generateMaze(c, r) {
@@ -268,26 +331,16 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Draw player
+    // Draw player（动物角色 emoji）
     var px = playerC * cellSize + cellSize / 2;
     var py = playerR * cellSize + cellSize / 2;
-    var pr = cellSize * 0.32;
-    ctx.fillStyle = '#e74c3c';
-    ctx.shadowColor = '#e74c3c';
-    ctx.shadowBlur = cellSize * 0.3;
-    ctx.beginPath();
-    ctx.arc(px, py, pr, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.font = Math.floor(cellSize * 0.62) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#4ecca3';
+    ctx.shadowBlur = cellSize * 0.25;
+    ctx.fillText(CHARACTERS[charIdx].e, px, py + cellSize * 0.03);
     ctx.shadowBlur = 0;
-
-    // Player eyes
-    ctx.fillStyle = '#fff';
-    var eyeR = pr * 0.22;
-    var eyeOff = pr * 0.3;
-    ctx.beginPath();
-    ctx.arc(px - eyeOff, py - eyeOff * 0.3, eyeR, 0, Math.PI * 2);
-    ctx.arc(px + eyeOff, py - eyeOff * 0.3, eyeR, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   function drawStar(cx, cy, spikes, outerR, innerR) {
@@ -416,7 +469,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
     updateMenuBest();
     olBest.style.display = 'block';
     olTimer.style.display = 'none';
-    olHint.textContent = '← → 切换难度 · 回车 或点击 开始';
+    olHint.textContent = '← → 切换难度 · 回车 或点击 开始 · 左上角换动物';
     diffRow.style.display = 'flex';
     updateDiffUI();
     overlay.classList.remove('hidden');
@@ -437,6 +490,9 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   // --- Input ---
   document.addEventListener('keydown', function(e) {
     var key = e.key;
+
+    // C 键快速切换动物角色
+    if (key === 'c' || key === 'C') { e.preventDefault(); cycleChar(); return; }
 
     if (state === 'menu') {
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
@@ -616,6 +672,8 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
   });
 
   // Init
+  charBtn.textContent = CHARACTERS[charIdx].e;
+  buildCharPicker();
   showMenu();
   // Initial draw for background
   cols = DIFFS[diffIdx].cols;
