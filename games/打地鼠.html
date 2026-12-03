@@ -15,7 +15,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,1.5vw,16px);padding:clamp(8px,1.5vw,12px);width:min(92vw,420px)}
 .hole{position:relative;width:auto;box-sizing:border-box;height:auto;aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse at center,#2a1a0e 0%,#1a0e06 70%,#0d0704 100%);border:3px solid rgba(139,90,43,.4);cursor:pointer;overflow:hidden;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:border-color .15s,box-shadow .15s}
 .hole.cursor{border-color:#4ecca3;box-shadow:0 0 16px rgba(78,204,163,.4)}
-.mole{font-size:clamp(36px,10vw,64px);position:absolute;bottom:-100%;transition:bottom .2s ease-out;line-height:1}
+.mole{font-size:clamp(36px,10vw,64px);position:absolute;bottom:-100%;transition:bottom .25s ease-out;line-height:1}
 .hole.whacked .mole{bottom:10%}
 .hole.whacked::after{content:'💥';position:absolute;font-size:clamp(28px,7vw,48px);z-index:2;animation:popFade .4s ease forwards}
 .hole.miss::after{content:'❌';position:absolute;font-size:clamp(20px,5vw,36px);z-index:2;animation:popFade .3s ease forwards}
@@ -171,10 +171,11 @@ body.shake{animation:shake .18s ease}
   var MOLE_EMOJIS = ['🐹','🐿️','🐻'];
 
   // Difficulty: how long moles stay (ms), spawn interval range (ms)
+  // 放慢节奏：停留时间加长约 50%，冒出间隔加长约 40%，孩子更容易看清和反应
   var DIFFS = [
-    {name:'简单', moleTime:2200, spawnMin:800, spawnMax:1500, maxActive:1},
-    {name:'普通', moleTime:1500, spawnMin:600, spawnMax:1200, maxActive:2},
-    {name:'困难', moleTime:900, spawnMin:400, spawnMax:800, maxActive:3}
+    {name:'简单', moleTime:3000, spawnMin:1200, spawnMax:2000, maxActive:1},
+    {name:'普通', moleTime:2200, spawnMin:900, spawnMax:1600, maxActive:2},
+    {name:'困难', moleTime:1400, spawnMin:600, spawnMax:1100, maxActive:3}
   ];
 
   var state = 'menu'; // menu, countdown, playing, result
@@ -375,8 +376,8 @@ body.shake{animation:shake .18s ease}
       document.body.classList.add('shake');
 
       hideMole(idx, true);
-      // 250ms 后移除 whacked，避免困难档（400ms 间隔）新地鼠被遮挡
-      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 250);
+      // 300ms 后移除 whacked（最短生成间隔已放慢到 600ms，不会遮挡新地鼠）
+      setTimeout(function(){ hole.el.classList.remove('whacked'); }, 300);
     } else {
       // Miss
       SFX.click();
@@ -394,21 +395,21 @@ body.shake{animation:shake .18s ease}
     clearAllMoles();
 
     var stars = '';
-    if (score >= 200) stars = '🌟🌟🌟';
-    else if (score >= 100) stars = '🌟🌟';
-    else if (score >= 50) stars = '🌟';
+    if (score >= 140) stars = '🌟🌟🌟';
+    else if (score >= 70) stars = '🌟🌟';
+    else if (score >= 35) stars = '🌟';
     else stars = '💪';
 
     var msg = '';
-    if (score >= 200) msg = '太厉害了！反应超快！';
-    else if (score >= 100) msg = '非常棒！手眼协调！';
-    else if (score >= 50) msg = '不错哦！继续加油！';
+    if (score >= 140) msg = '太厉害了！反应超快！';
+    else if (score >= 70) msg = '非常棒！手眼协调！';
+    else if (score >= 35) msg = '不错哦！继续加油！';
     else msg = '慢慢来，多练练就好了！';
 
     // 按成绩给结束音效 + 最高分持久化
-    if (score >= 100) {
+    if (score >= 70) {
       SFX.win();
-      if (score >= 200) confetti();
+      if (score >= 140) confetti();
     } else {
       SFX.lose();
     }
