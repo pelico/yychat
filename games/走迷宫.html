@@ -241,6 +241,37 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
         cc = prev.c;
       }
     }
+
+    // —— 编织（braid）处理：随机打通部分死胡同，制造环路 ——
+    // 原算法生成的迷宫起点到终点只有唯一一条路，走起来"一条道到黑"；
+    // 打通死胡同后出现环路和岔口，同一个岔口两条路都能继续，看不出哪条是死路
+    for (var ir = 0; ir < r; ir++) {
+      for (var ic = 0; ic < c; ic++) {
+        var cell = grid[ir][ic];
+        var openDirs = [];
+        if (!cell.top) openDirs.push('top');
+        if (!cell.bottom) openDirs.push('bottom');
+        if (!cell.left) openDirs.push('left');
+        if (!cell.right) openDirs.push('right');
+        if (openDirs.length === 1 && Math.random() < 0.55) {
+          // 死胡同：55% 概率再开一面墙（排除原有通道和边界），形成环路岔口
+          var cand = [];
+          if (cell.top && ir > 0) cand.push('top');
+          if (cell.bottom && ir < r - 1) cand.push('bottom');
+          if (cell.left && ic > 0) cand.push('left');
+          if (cell.right && ic < c - 1) cand.push('right');
+          cand = cand.filter(function(w) { return w !== openDirs[0]; });
+          if (cand.length) {
+            var w = cand[Math.floor(Math.random() * cand.length)];
+            cell[w] = false;
+            if (w === 'top') grid[ir - 1][ic].bottom = false;
+            else if (w === 'bottom') grid[ir + 1][ic].top = false;
+            else if (w === 'left') grid[ir][ic - 1].right = false;
+            else grid[ir][ic + 1].left = false;
+          }
+        }
+      }
+    }
     return grid;
   }
 
