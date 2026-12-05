@@ -538,5 +538,6 @@ var sfxBtn = document.getElementById('sfxBtn');
 if(sfxBtn){ sfxBtn.textContent = SFX.isOn()?'🔊':'🔇'; sfxBtn.addEventListener('click', function(){ var o = SFX.toggle(); sfxBtn.textContent = o?'🔊':'🔇'; }); }
 </script>
 <button id="sfxBtn" title="音效开关" style="position:fixed;bottom:12px;right:12px;z-index:99999;font-size:20px;background:none;border:none;cursor:pointer;opacity:.75">🔊</button>
+<script src="button-music.js"></script>
 </body>
 </html>
