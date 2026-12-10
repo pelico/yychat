@@ -218,7 +218,7 @@
   }
   #board.show { display: flex; }
   .board-bar {
-    width: 100%; max-width: 900px; background: var(--panel); border: 1px solid rgba(148,163,184,.2);
+    width: 100%; max-width: 1200px; background: var(--panel); border: 1px solid rgba(148,163,184,.2);
     border-radius: 16px; padding: 8px 10px; margin-bottom: 8px;
     display: flex; flex-direction: column; gap: 8px;
   }
@@ -263,7 +263,9 @@
   .board-btn.active { background: var(--accent); color: #fff; box-shadow: 0 0 0 2px rgba(99,102,241,.35); }
   #board-canvas {
     background: #fff; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.5);
-    touch-action: none; max-width: 100%; max-height: 70vh; aspect-ratio: 3 / 2;
+    /* 显示尺寸放大到 1200x800（内部绘图坐标仍是 900x600，getPos 会等比换算，素材层用百分比定位） */
+    width: 1200px; height: 800px;
+    touch-action: none; max-width: 100%; max-height: 76vh; aspect-ratio: 3 / 2;
   }
   /* 画布容器：素材待放置层的定位基准 */
   #board-canvas-wrap { position: relative; display: inline-block; line-height: 0; font-size: 0; max-width: 100%; }
@@ -327,11 +329,11 @@
     .tool-btn .ico { font-size: 15px; }
     .tool-btn .lbl { font-size: 9px; }
     .board-btn { padding: 6px 8px; font-size: 11.5px; }
-    #board-canvas { max-height: 56vh; }
+    #board-canvas { max-height: 62vh; }
   }
   /* 画板 emoji 选择条 */
   #board-emoji-bar {
-    display: none; width: 100%; max-width: 900px; max-height: 88px; overflow-x: auto; overflow-y: hidden;
+    display: none; width: 100%; max-width: 1200px; max-height: 88px; overflow-x: auto; overflow-y: hidden;
     background: var(--panel); border: 1px solid rgba(148,163,184,.2); border-radius: 12px;
     padding: 6px 8px; margin-bottom: 10px; white-space: nowrap;
   }
@@ -345,7 +347,7 @@
 
   /* 画板升级：模板/主题/配色面板 */
   .board-popup-panel {
-    display: none; width: 100%; max-width: 900px;
+    display: none; width: 100%; max-width: 1200px;
     background: var(--panel); border: 1px solid rgba(148,163,184,.2); border-radius: 12px;
     padding: 10px; margin-bottom: 10px; gap: 10px; flex-wrap: wrap;
   }
