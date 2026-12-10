@@ -3356,6 +3356,17 @@
   // 重写 startDraw 支持新工具（赋值给 wrapper 变量）
   _startDrawImpl = function (e) {
     e.preventDefault();
+    // 设路径模式优先：点画布一下 = 给选中的素材指定终点（必须在素材/文字工具判断之前）
+    if (pathPickEl && liveLayer) {
+      var plr = liveLayer.getBoundingClientRect();
+      var pcx = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      var pcy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+      setStickerPath(pathPickEl, pcx - plr.left, pcy - plr.top);
+      pathPickEl = null;
+      var pbPath = document.getElementById("board-path-btn");
+      if (pbPath) pbPath.classList.remove("active");
+      return;
+    }
     var p = getPos(e);
     // 文字工具：输入后先悬浮预览，可拖动调位置，确认再落笔
     if (drawState.tool === "text") {
