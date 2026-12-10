@@ -564,7 +564,7 @@
       <span class="row-divider"></span>
       <button class="board-btn ghost" id="board-template-btn" title="素材库：选素材点到画布上，可重复放置">🧩 素材</button>
       <button class="board-btn ghost" id="board-path-btn" title="往返路径：选中素材后点这里，再点画布选终点，它就会沿路线来回跑">↩ 路径</button>
-      <button class="board-btn ghost" id="board-theme-btn" title="背景主题：纯色纸 + 12 种场景（房间/自然/城市/太空/教室/厨房等）">🎨 主题</button>
+      <button class="board-btn ghost" id="board-theme-btn" title="背景主题：纯色纸 + 13 种场景（房间/自然/城市/太空/教室/厨房/城堡等）">🎨 主题</button>
       <button class="board-btn ghost" id="board-palette-btn" title="预设配色方案">🎌 配色</button>
       <button class="board-btn ghost" id="board-save" title="保存为 PNG 图片">💾 保存</button>
       <button class="board-btn ghost" id="board-speak" title="朗读一句鼓励">🔊 鼓励</button>
@@ -604,6 +604,7 @@
     <button class="theme-btn" data-theme="snow">❄️ 雪地</button>
     <button class="theme-btn" data-theme="classroom">🏫 教室</button>
     <button class="theme-btn" data-theme="kitchen">🍳 厨房</button>
+    <button class="theme-btn" data-theme="castle">🏰 城堡</button>
   </div>
   <!-- 预设配色面板 -->
   <div id="board-palette-panel" class="board-popup-panel">
@@ -3050,6 +3051,100 @@
       bctx.fillStyle = "#e5e7eb"; bctx.fillRect(0, 532, W, H - 532);
       bctx.strokeStyle = "#cbd5e1"; bctx.lineWidth = 2;
       for (var fx = 0; fx < W; fx += 80) { bctx.beginPath(); bctx.moveTo(fx, 532); bctx.lineTo(fx, H); bctx.stroke(); }
+    },
+
+    // 城堡：黄昏童话天空、月亮星星、远山草地、石板小路，右侧一座童话城堡，左侧留白给孩子画
+    castle: function () {
+      var W = boardCanvas.width, H = boardCanvas.height;
+      var sky = bctx.createLinearGradient(0, 0, 0, H * 0.78);
+      sky.addColorStop(0, "#c7d2fe");
+      sky.addColorStop(0.55, "#e9dcf8");
+      sky.addColorStop(1, "#ffe8cc");
+      bctx.fillStyle = sky; bctx.fillRect(0, 0, W, H);
+      // 月亮与星星
+      bctx.fillStyle = "rgba(255,246,205,.45)";
+      bctx.beginPath(); bctx.arc(762, 86, 48, 0, Math.PI * 2); bctx.fill();
+      bctx.fillStyle = "#fff3bf";
+      bctx.beginPath(); bctx.arc(762, 86, 31, 0, Math.PI * 2); bctx.fill();
+      sceneStar(148, 72, 7, "rgba(255,255,255,.9)");
+      sceneStar(306, 128, 5, "rgba(255,255,255,.8)");
+      sceneStar(518, 66, 6, "rgba(255,255,255,.85)");
+      sceneStar(648, 172, 4, "rgba(255,255,255,.75)");
+      sceneCloud(190, 132, 22);
+      sceneCloud(452, 160, 14);
+      // 远山
+      bctx.fillStyle = "#bca9dd";
+      bctx.beginPath(); bctx.moveTo(0, 364); bctx.lineTo(136, 234); bctx.lineTo(292, 364); bctx.closePath(); bctx.fill();
+      bctx.beginPath(); bctx.moveTo(170, 364); bctx.lineTo(352, 208); bctx.lineTo(548, 364); bctx.closePath(); bctx.fill();
+      bctx.beginPath(); bctx.moveTo(510, 364); bctx.lineTo(712, 240); bctx.lineTo(900, 364); bctx.closePath(); bctx.fill();
+      // 草地
+      bctx.fillStyle = "#c4e8ac";
+      bctx.beginPath(); bctx.moveTo(0, 376);
+      bctx.bezierCurveTo(220, 348, 420, 404, 620, 370);
+      bctx.bezierCurveTo(760, 348, 840, 388, W, 366);
+      bctx.lineTo(W, H); bctx.lineTo(0, H); bctx.closePath(); bctx.fill();
+      bctx.fillStyle = "#a4d98b";
+      bctx.beginPath(); bctx.moveTo(0, 468);
+      bctx.bezierCurveTo(240, 438, 500, 490, 740, 452);
+      bctx.bezierCurveTo(830, 440, 880, 460, W, 452);
+      bctx.lineTo(W, H); bctx.lineTo(0, H); bctx.closePath(); bctx.fill();
+      // 通向城门的石板小路
+      bctx.fillStyle = "#f5e6c0";
+      bctx.beginPath(); bctx.moveTo(556, H);
+      bctx.bezierCurveTo(590, 560, 614, 506, 620, 462);
+      bctx.lineTo(668, 462);
+      bctx.bezierCurveTo(676, 510, 706, 560, 744, H);
+      bctx.closePath(); bctx.fill();
+      bctx.strokeStyle = "rgba(214,187,132,.7)"; bctx.lineWidth = 3;
+      for (var sy = 500; sy < H; sy += 34) {
+        bctx.beginPath();
+        bctx.moveTo(590 + (sy - 500) * 0.18, sy);
+        bctx.lineTo(700 + (sy - 500) * 0.32, sy);
+        bctx.stroke();
+      }
+      // 城墙与城齿
+      bctx.fillStyle = "#efe7d8"; bctx.fillRect(506, 372, 274, 90);
+      bctx.fillStyle = "#ddd2bd";
+      for (var cwx = 506; cwx < 780; cwx += 24) bctx.fillRect(cwx, 366, 14, 12);
+      // 尖顶塔楼
+      function tower(cx, topY, w, roof) {
+        var baseY = 462;
+        bctx.fillStyle = "#f6efe2"; sceneRR(cx - w / 2, topY, w, baseY - topY, 6); bctx.fill();
+        bctx.strokeStyle = "#ded2bc"; bctx.lineWidth = 2; bctx.stroke();
+        bctx.fillStyle = "#e6dac6";
+        for (var tx = cx - w / 2 + 4; tx < cx + w / 2 - 8; tx += 16) bctx.fillRect(tx, topY - 10, 10, 12);
+        bctx.fillStyle = roof;
+        bctx.beginPath();
+        bctx.moveTo(cx - w / 2 - 8, topY - 8);
+        bctx.lineTo(cx, topY - 74);
+        bctx.lineTo(cx + w / 2 + 8, topY - 8);
+        bctx.closePath(); bctx.fill();
+        bctx.strokeStyle = "#9a7b56"; bctx.lineWidth = 3;
+        bctx.beginPath(); bctx.moveTo(cx, topY - 74); bctx.lineTo(cx, topY - 98); bctx.stroke();
+        bctx.fillStyle = "#f472b6";
+        bctx.beginPath(); bctx.moveTo(cx, topY - 98); bctx.lineTo(cx + 26, topY - 90); bctx.lineTo(cx, topY - 82); bctx.closePath(); bctx.fill();
+        bctx.fillStyle = "#7a6a9c";
+        bctx.beginPath(); bctx.moveTo(cx - 9, topY + 42); bctx.lineTo(cx - 9, topY + 24);
+        bctx.arc(cx, topY + 24, 9, Math.PI, 0); bctx.lineTo(cx + 9, topY + 42); bctx.closePath(); bctx.fill();
+        bctx.fillStyle = "#b7a7d6"; bctx.fillRect(cx - 10, topY + 40, 20, 4);
+      }
+      tower(526, 330, 60, "#a78bfa");
+      tower(754, 330, 60, "#a78bfa");
+      tower(640, 250, 96, "#f472b6");
+      // 拱形城门与吊桥
+      bctx.fillStyle = "#9a6b47";
+      bctx.beginPath(); bctx.moveTo(608, 462); bctx.lineTo(608, 420);
+      bctx.arc(640, 420, 32, Math.PI, 0); bctx.lineTo(672, 462); bctx.closePath(); bctx.fill();
+      bctx.strokeStyle = "#7d5538"; bctx.lineWidth = 3; bctx.stroke();
+      bctx.fillStyle = "#f3c969"; bctx.beginPath(); bctx.arc(640, 440, 4, 0, Math.PI * 2); bctx.fill();
+      bctx.fillStyle = "#c99b6d"; bctx.fillRect(612, 462, 56, 10);
+      // 前景灌木与小花
+      sceneRoundTree(126, 500, 96);
+      sceneRoundTree(836, 520, 88);
+      bctx.fillStyle = "#f9a8d4";
+      [[70, 528], [196, 556], [300, 512], [424, 548], [820, 560]].forEach(function (pt) {
+        bctx.beginPath(); bctx.arc(pt[0], pt[1], 6, 0, Math.PI * 2); bctx.fill();
+      });
     }
   };
 
@@ -3072,7 +3167,8 @@
     space:     { fill: "#0b1026", canvasClass: "", grid: false, scene: "space", dark: true },
     snow:      { fill: "#f8fbff", canvasClass: "", grid: false, scene: "snow" },
     classroom: { fill: "#fff8e7", canvasClass: "", grid: false, scene: "classroom" },
-    kitchen:   { fill: "#e0f2fe", canvasClass: "", grid: false, scene: "kitchen" }
+    kitchen:   { fill: "#e0f2fe", canvasClass: "", grid: false, scene: "kitchen" },
+    castle:    { fill: "#e9dcf8", canvasClass: "", grid: false, scene: "castle" }
   };
 
   function getCurrentTheme() { return currentTheme; }
