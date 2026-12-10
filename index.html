@@ -2120,6 +2120,7 @@
   // ---------- 通用往返路径：任意动态素材（车/蝴蝶/鱼…）选中后点「路径」即可设置 ----------
   var pathLayer = document.getElementById("board-path-layer");
   var pathPickEl = null;   // 正在等待指定终点的素材
+  var pathPickMode = false; // 已点「路径」但还没点选素材：下一次点素材即选定
   var pathRunning = false;
 
   function sizeOf(el) { return parseFloat(el.style.width) || 90; }
@@ -2195,26 +2196,27 @@
     x.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
     x.addEventListener("click", function (ev) { ev.stopPropagation(); clearStickerPath(el); el.remove(); });
     el.appendChild(x);
-    // 拖动移动（点一下先选中显示 ✕，再点别处取消）
-    var drag = null, moved = false;
+    // 拖动移动：pointerdown 立即选中（不再依赖 click，避免轻微移动导致选不中）
+    var drag = null;
     el.addEventListener("pointerdown", function (ev) {
       if (ev.target === x) return;
-      var rect = el.getBoundingClientRect();
-      drag = { ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
-      moved = false;
-      if (el._path) el._path.paused = true;   // 拖动时先暂停往返
-      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
-    });
-    el.addEventListener("click", function (ev) {
-      if (ev.target === x) return;
-      if (moved) return;   // 拖完不切换选中
       var wasSel = el.classList.contains("sel");
       Array.prototype.forEach.call(liveLayer.querySelectorAll(".live-sticker"), function (o) { o.classList.remove("sel"); });
       if (!wasSel) { el.classList.add("sel"); el.style.zIndex = String(++liveStickerZ); }  // 选中的也置顶
+      // 先点了「路径」再点素材：这个素材就是设路径的对象
+      if (pathPickMode) {
+        pathPickMode = false;
+        pathPickEl = el;
+        if (pbPathBtn) pbPathBtn.classList.add("active");
+        showBoardToast("点画布上任意位置，设为终点");
+      }
+      var rect = el.getBoundingClientRect();
+      drag = { ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
+      if (el._path) el._path.paused = true;   // 拖动时先暂停往返
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
     });
     el.addEventListener("pointermove", function (ev) {
       if (!drag) return;
-      moved = true;
       var lr = liveLayer.getBoundingClientRect();
       var nx = ev.clientX - lr.left - drag.ox;
       var ny = ev.clientY - lr.top - drag.oy;
@@ -2248,19 +2250,31 @@
   function clearLiveStickers() {
     if (liveLayer) liveLayer.innerHTML = "";
     pathPickEl = null;
+    pathPickMode = false;
     if (pathLayer) pathLayer.innerHTML = "";
     if (pbPathBtn) pbPathBtn.classList.remove("active");
   }
   var pbPathBtn = document.getElementById("board-path-btn");
   if (pbPathBtn) pbPathBtn.addEventListener("click", function () {
     if (!liveLayer) return;
-    if (pathPickEl) { pathPickEl = null; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
+    if (pathPickEl) { pathPickEl = null; pathPickMode = false; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
+    if (pathPickMode) { pathPickMode = false; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
     var sel = liveLayer.querySelector(".live-sticker.sel");
-    if (!sel) { showBoardToast("先点一下要动的素材（如小汽车、蝴蝶），再点路径"); return; }
-    if (sel._path) { clearStickerPath(sel); showBoardToast("已取消这条路径"); return; }
-    pathPickEl = sel;
+    if (sel && sel._path) { clearStickerPath(sel); showBoardToast("已取消这条路径"); return; }
+    if (sel) {
+      pathPickEl = sel;
+      pbPathBtn.classList.add("active");
+      showBoardToast("点画布上任意位置，设为终点");
+      return;
+    }
+    // 没有选中素材：进入“点素材模式”，下一步点任意动态素材即可
+    if (!liveLayer.querySelector(".live-sticker")) {
+      showBoardToast("先放一个会动的素材（如小汽车、蝴蝶），再点路径");
+      return;
+    }
+    pathPickMode = true;
     pbPathBtn.classList.add("active");
-    showBoardToast("点画布上任意位置，设为终点");
+    showBoardToast("点一下要动的素材（小汽车、蝴蝶、小鱼），再点画布设终点");
   });
 
   // 导出前把动态素材"落定"到画布（图片是静态的，落定后动画层清空）
