@@ -563,7 +563,8 @@
       <button class="board-btn ghost active" id="board-smooth-btn" title="平滑线条：已开启（点击关闭）" aria-pressed="true">〰 平滑</button>
       <span class="row-divider"></span>
       <button class="board-btn ghost" id="board-template-btn" title="素材库：选素材点到画布上，可重复放置">🧩 素材</button>
-      <button class="board-btn ghost" id="board-path-btn" title="往返路径：选中素材后点这里，再点画布选终点，它就会沿路线来回跑">↩ 路径</button>
+      <button class="board-btn ghost" id="board-path-btn" title="直线路径：选中素材后点这里，再点画布选终点，它就会从起点跑到终点消失再回起点">↩ 路径</button>
+      <button class="board-btn ghost" id="board-drawpath-btn" title="手绘路线：选中素材后点这里，在画布上画一条路线，素材就会沿路线跑到终点消失再回起点">✎ 画路线</button>
       <button class="board-btn ghost" id="board-theme-btn" title="背景主题：纯色纸 + 13 种场景（房间/自然/城市/太空/教室/厨房/城堡等）">🎨 主题</button>
       <button class="board-btn ghost" id="board-palette-btn" title="预设配色方案">🎌 配色</button>
       <button class="board-btn ghost" id="board-save" title="保存为 PNG 图片">💾 保存</button>
@@ -2121,6 +2122,11 @@
   var pathLayer = document.getElementById("board-path-layer");
   var pathPickEl = null;   // 正在等待指定终点的素材
   var pathPickMode = false; // 已点「路径」但还没点选素材：下一次点素材即选定
+  var drawPathPickMode = false; // 已点「画路线」但还没点选素材
+  var drawPathMode = false;    // 已选好素材，等待在画布上手绘路线
+  var drawPathEl = null;       // 手绘路线的目标素材
+  var drawPathPts = [];        // 正在采集的手绘点（liveLayer CSS 像素坐标）
+  var drawPathActive = false;  // 正在按住拖动画路线
   var pathRunning = false;
   var pathFadeTimer = null;  // 虚线显示一段时间后淡出，不长期占着画面
 
@@ -2146,10 +2152,19 @@
       var pth = el._path;
       if (!pth) return;
       var sz = sizeOf(el);
-      var x1 = pth.ax + sz / 2, y1 = pth.ay + sz / 2;
-      var x2 = pth.bx + sz / 2, y2 = pth.by + sz / 2;
-      parts.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#f59e0b" stroke-width="3" stroke-dasharray="9 7" stroke-linecap="round" opacity=".85"/>');
-      parts.push('<circle cx="' + x2 + '" cy="' + y2 + '" r="7" fill="#f59e0b" stroke="#fff" stroke-width="2"/>');
+      if (pth.type === "draw") {
+        var pts = pth.pts;
+        if (!pts || pts.length < 2) return;
+        var pl = pts.map(function (q) { return q.x.toFixed(1) + "," + q.y.toFixed(1); }).join(" ");
+        parts.push('<polyline points="' + pl + '" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="9 7" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>');
+        var last = pts[pts.length - 1];
+        parts.push('<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="7" fill="#f59e0b" stroke="#fff" stroke-width="2"/>');
+      } else {
+        var x1 = pth.ax + sz / 2, y1 = pth.ay + sz / 2;
+        var x2 = pth.bx + sz / 2, y2 = pth.by + sz / 2;
+        parts.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#f59e0b" stroke-width="3" stroke-dasharray="9 7" stroke-linecap="round" opacity=".85"/>');
+        parts.push('<circle cx="' + x2 + '" cy="' + y2 + '" r="7" fill="#f59e0b" stroke="#fff" stroke-width="2"/>');
+      }
     });
     pathLayer.innerHTML = parts.join("");
   }
@@ -2164,8 +2179,25 @@
       var phase = ((ts - pth.t0) % pth.dur) / pth.dur;
       var MOVE_END = 0.85, FADE_END = 1;
       var t = Math.min(1, phase / MOVE_END);              // 走到终点的进度
-      el.style.left = (pth.ax + (pth.bx - pth.ax) * t) + "px";
-      el.style.top = (pth.ay + (pth.by - pth.ay) * t) + "px";
+      var sz0 = sizeOf(el), px, py;
+      if (pth.type === "draw") {
+        // 沿折线按弧长匀速前进
+        var target = t * pth.totalLen, cum = pth.cumLen, pts = pth.pts;
+        var i = 1;
+        while (i < cum.length && cum[i] < target) i++;
+        if (i >= cum.length) i = cum.length - 1;
+        var segStart = cum[i - 1], segLen = cum[i] - segStart;
+        var f = segLen > 0 ? (target - segStart) / segLen : 0;
+        if (f > 1) f = 1; if (f < 0) f = 0;
+        px = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f;
+        py = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f;
+      } else {
+        // ax/bx 存的是素材左上角，补成中心点再统一减半尺寸
+        px = pth.ax + (pth.bx - pth.ax) * t + sz0 / 2;
+        py = pth.ay + (pth.by - pth.ay) * t + sz0 / 2;
+      }
+      el.style.left = (px - sz0 / 2) + "px";
+      el.style.top = (py - sz0 / 2) + "px";
       // 快到终点时渐隐；cycle 重新开始时透明度回到 1（起点重现）
       var op = phase <= MOVE_END ? 1 : Math.max(0, 1 - (phase - MOVE_END) / (FADE_END - MOVE_END));
       el.style.opacity = String(op);
@@ -2180,7 +2212,7 @@
     var ax = parseFloat(el.style.left) || 0, ay = parseFloat(el.style.top) || 0;
     var dist = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     if (dist < sz * 0.7) { showBoardToast("终点离得有点近，点远一点试试"); return; }
-    el._path = { ax: ax, ay: ay, bx: bx, by: by, dur: Math.max(1400, Math.min(6000, dist * 9)), t0: performance.now(), paused: false };
+    el._path = { type: "line", ax: ax, ay: ay, bx: bx, by: by, dur: Math.max(1400, Math.min(6000, dist * 9)), t0: performance.now(), paused: false };
     el.classList.add("on-path");
     redrawPaths();
     flashPaths();          // 虚线亮约 2 秒后淡出
@@ -2196,6 +2228,75 @@
     // 若其它素材仍有路径则继续显示，否则隐藏
     var stillHas = Array.prototype.some.call(liveLayer.querySelectorAll(".live-sticker"), function (o) { return !!o._path; });
     if (!stillHas) hidePaths();
+  }
+
+  // ---------- 手绘路线：在画布上画一条轨迹，素材沿轨迹单向循环 ----------
+  function drawPtFromEvent(e) {
+    var lr = liveLayer.getBoundingClientRect();
+    var cx = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+    var cy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+    return { x: cx - lr.left, y: cy - lr.top };   // liveLayer CSS 像素，与素材定位/路径层一致
+  }
+  function startDrawCapture(e) {
+    e.preventDefault();
+    drawPathPts = [drawPtFromEvent(e)];
+    drawPathActive = true;
+  }
+  function moveDrawCapture(e) {
+    if (!drawPathActive) return;
+    e.preventDefault();
+    var q = drawPtFromEvent(e);
+    var last = drawPathPts[drawPathPts.length - 1];
+    if (!last || (q.x - last.x) * (q.x - last.x) + (q.y - last.y) * (q.y - last.y) >= 16) {
+      drawPathPts.push(q);
+      // 采集过程中实时把当前轨迹画出来，能看见自己在画什么
+      if (pathLayer && drawPathEl) {
+        var lr2 = liveLayer.getBoundingClientRect();
+        pathLayer.setAttribute("viewBox", "0 0 " + lr2.width + " " + lr2.height);
+        var pl = drawPathPts.map(function (z) { return z.x.toFixed(1) + "," + z.y.toFixed(1); }).join(" ");
+        pathLayer.innerHTML = '<polyline points="' + pl + '" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>';
+        pathLayer.style.opacity = "1";
+      }
+    }
+  }
+  function setStickerDrawPath(el, rawPts) {
+    if (!el || !rawPts || rawPts.length < 2) return false;
+    // 去掉过密的点
+    var pts = [];
+    rawPts.forEach(function (q) {
+      var last = pts[pts.length - 1];
+      if (!last || (q.x - last.x) * (q.x - last.x) + (q.y - last.y) * (q.y - last.y) >= 16) pts.push(q);
+    });
+    if (pts.length < 2) return false;
+    var cum = [0], total = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y;
+      total += Math.sqrt(dx * dx + dy * dy);
+      cum.push(total);
+    }
+    if (total < 30) return false;
+    var dur = Math.max(2200, Math.min(14000, total * 9));
+    el._path = { type: "draw", pts: pts, cumLen: cum, totalLen: total, dur: dur, t0: performance.now(), paused: false };
+    el.classList.add("on-path");
+    redrawPaths();
+    flashPaths();
+    startPathLoop();
+    return true;
+  }
+  function endDrawCapture() {
+    if (!drawPathActive) return;
+    drawPathActive = false;
+    var el = drawPathEl, pts = drawPathPts.slice();
+    drawPathMode = false; drawPathEl = null; drawPathPts = [];
+    var dbtn = document.getElementById("board-drawpath-btn");
+    if (dbtn) dbtn.classList.remove("active");
+    if (!el) { redrawPaths(); return; }
+    if (setStickerDrawPath(el, pts)) {
+      showBoardToast("✎ 出发！沿你画的路线跑到终点消失，再回起点重新出现");
+    } else {
+      showBoardToast("路线太短啦，按住多画一段试试");
+      redrawPaths();
+    }
   }
 
   function commitLiveSticker(st) {
@@ -2233,6 +2334,14 @@
         if (pbPathBtn) pbPathBtn.classList.add("active");
         showBoardToast("点画布上任意位置，设为终点");
       }
+      if (drawPathPickMode) {
+        drawPathPickMode = false;
+        drawPathEl = el;
+        drawPathMode = true;
+        var db = document.getElementById("board-drawpath-btn");
+        if (db) db.classList.add("active");
+        showBoardToast("在画布上按住画一条路线");
+      }
       var rect = el.getBoundingClientRect();
       drag = { ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
       if (el._path) { el._path.paused = true; el.style.opacity = "1"; }  // 拖动时暂停并恢复可见
@@ -2251,12 +2360,19 @@
     });
     el.addEventListener("pointerup", function () {
       if (drag && el._path) {
-        // 以新位置为起点，保持原来的终点偏移继续往返
         var pth = el._path;
-        var dx = pth.bx - pth.ax, dy = pth.by - pth.ay;
-        pth.ax = parseFloat(el.style.left) || 0;
-        pth.ay = parseFloat(el.style.top) || 0;
-        pth.bx = pth.ax + dx; pth.by = pth.ay + dy;
+        var newAx = parseFloat(el.style.left) || 0, newAy = parseFloat(el.style.top) || 0;
+        if (pth.type === "draw") {
+          // 手绘轨迹整体平移，形状不变
+          var ox = newAx + sizeOf(el) / 2 - pth.pts[0].x;
+          var oy = newAy + sizeOf(el) / 2 - pth.pts[0].y;
+          pth.pts.forEach(function (q) { q.x += ox; q.y += oy; });
+        } else {
+          // 直线：以新位置为起点，保持原来的终点偏移
+          var dx = pth.bx - pth.ax, dy = pth.by - pth.ay;
+          pth.ax = newAx; pth.ay = newAy;
+          pth.bx = pth.ax + dx; pth.by = pth.ay + dy;
+        }
         pth.t0 = performance.now(); pth.paused = false;
         redrawPaths(); startPathLoop();
       }
@@ -2274,13 +2390,23 @@
     if (liveLayer) liveLayer.innerHTML = "";
     pathPickEl = null;
     pathPickMode = false;
+    drawPathEl = null;
+    drawPathMode = false;
+    drawPathActive = false;
+    drawPathPts = [];
     hidePaths();
     if (pathLayer) pathLayer.innerHTML = "";
     if (pbPathBtn) pbPathBtn.classList.remove("active");
+    var dbtn0 = document.getElementById("board-drawpath-btn");
+    if (dbtn0) dbtn0.classList.remove("active");
   }
   var pbPathBtn = document.getElementById("board-path-btn");
   if (pbPathBtn) pbPathBtn.addEventListener("click", function () {
     if (!liveLayer) return;
+    if (drawPathMode || drawPathActive || drawPathEl) {
+      drawPathMode = false; drawPathActive = false; drawPathEl = null; drawPathPts = [];
+      redrawPaths();
+    }
     if (pathPickEl) { pathPickEl = null; pathPickMode = false; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
     if (pathPickMode) { pathPickMode = false; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
     var sel = liveLayer.querySelector(".live-sticker.sel");
@@ -2299,6 +2425,37 @@
     pathPickMode = true;
     pbPathBtn.classList.add("active");
     showBoardToast("点一下要动的素材（小汽车、蝴蝶、小鱼），再点画布设终点");
+  });
+
+  var pbDrawBtn = document.getElementById("board-drawpath-btn");
+  if (pbDrawBtn) pbDrawBtn.addEventListener("click", function () {
+    if (!liveLayer) return;
+    if (drawPathMode || drawPathActive || drawPathEl) {
+      drawPathMode = false; drawPathActive = false; drawPathEl = null; drawPathPts = [];
+      pbDrawBtn.classList.remove("active");
+      redrawPaths();
+      showBoardToast("已取消画路线");
+      return;
+    }
+    // 与直线路径互斥
+    pathPickEl = null; pathPickMode = false;
+    if (pbPathBtn) pbPathBtn.classList.remove("active");
+    var sel = liveLayer.querySelector(".live-sticker.sel");
+    if (sel) {
+      if (sel._path) clearStickerPath(sel);
+      drawPathEl = sel;
+      drawPathMode = true;
+      pbDrawBtn.classList.add("active");
+      showBoardToast("在画布上按住画一条路线，松手后素材就会沿路线跑");
+      return;
+    }
+    if (!liveLayer.querySelector(".live-sticker")) {
+      showBoardToast("先放一个会动的素材（如小汽车、蝴蝶），再画路线");
+      return;
+    }
+    drawPathPickMode = true;
+    pbDrawBtn.classList.add("active");
+    showBoardToast("点一下要动的素材，然后在画布上画路线");
   });
 
   // 导出前把动态素材"落定"到画布（图片是静态的，落定后动画层清空）
@@ -3382,6 +3539,8 @@
   // 重写 startDraw 支持新工具（赋值给 wrapper 变量）
   _startDrawImpl = function (e) {
     e.preventDefault();
+    // 手绘路线优先：按住画布开始采集轨迹（必须在素材/文字工具判断之前）
+    if (drawPathMode && drawPathEl && liveLayer) { startDrawCapture(e); return; }
     // 设路径模式优先：点画布一下 = 给选中的素材指定终点（必须在素材/文字工具判断之前）
     if (pathPickEl && liveLayer) {
       var plr = liveLayer.getBoundingClientRect();
@@ -3456,6 +3615,7 @@
 
   // 重写 moveDraw 支持魔法笔刷
   _moveDrawImpl = function (e) {
+    if (drawPathActive) { moveDrawCapture(e); return; }
     if (!drawState.drawing) return;
     e.preventDefault();
     var p = getPos(e);
@@ -3539,6 +3699,7 @@
   };
 
   _endDrawImpl = function () {
+    if (drawPathActive) { endDrawCapture(); return; }
     // 平滑模式：补上最后半段（中点法只画到两点中间）
     if (drawState.drawing && smoothMode && drawState.prevMid && drawState.prevPoint &&
         ["pen","rainbow","eraser","erase-true"].indexOf(drawState.tool) >= 0) {
