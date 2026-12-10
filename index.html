@@ -269,9 +269,11 @@
   }
   /* 画布容器：素材待放置层的定位基准 */
   #board-canvas-wrap { position: relative; display: inline-block; line-height: 0; font-size: 0; max-width: 100%; }
+  #board-path-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 1; }
   #board-pending-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 3; }
   /* 动态素材层：放下去的"活的"素材（会动），叠在画布上，可拖动/删除 */
-  #board-live-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 1; }
+  #board-live-layer { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 2; }
+  .live-sticker.on-path { filter: drop-shadow(0 3px 4px rgba(245,158,11,.55)); }
   .live-sticker {
     position: absolute; pointer-events: auto; cursor: move; touch-action: none;
     line-height: 0; user-select: none; -webkit-user-select: none;
@@ -561,6 +563,7 @@
       <button class="board-btn ghost active" id="board-smooth-btn" title="平滑线条：已开启（点击关闭）" aria-pressed="true">〰 平滑</button>
       <span class="row-divider"></span>
       <button class="board-btn ghost" id="board-template-btn" title="素材库：选素材点到画布上，可重复放置">🧩 素材</button>
+      <button class="board-btn ghost" id="board-path-btn" title="往返路径：选中素材后点这里，再点画布选终点，它就会沿路线来回跑">↩ 路径</button>
       <button class="board-btn ghost" id="board-theme-btn" title="背景主题：纯色纸 + 12 种场景（房间/自然/城市/太空/教室/厨房等）">🎨 主题</button>
       <button class="board-btn ghost" id="board-palette-btn" title="预设配色方案">🎌 配色</button>
       <button class="board-btn ghost" id="board-save" title="保存为 PNG 图片">💾 保存</button>
@@ -614,6 +617,7 @@
   </div>
   <div id="board-canvas-wrap">
     <canvas id="board-canvas" width="900" height="600"></canvas>
+    <svg id="board-path-layer" aria-hidden="true"></svg>
     <div id="board-pending-layer"></div>
     <div id="board-live-layer"></div>
   </div>
@@ -1400,6 +1404,17 @@
   }
   function startDraw(e) {
     e.preventDefault();
+    // 设路径模式：点画布一下 = 给选中的素材指定终点
+    if (pathPickEl && liveLayer) {
+      var plr = liveLayer.getBoundingClientRect();
+      var pcx = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      var pcy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+      setStickerPath(pathPickEl, pcx - plr.left, pcy - plr.top);
+      pathPickEl = null;
+      var pb = document.getElementById("board-path-btn");
+      if (pb) pb.classList.remove("active");
+      return;
+    }
     // 点在画布空白处：取消动态素材的选中（✕ 随之隐藏）
     if (liveLayer) {
       Array.prototype.forEach.call(liveLayer.querySelectorAll(".live-sticker.sel"), function (o) { o.classList.remove("sel"); });
@@ -2101,6 +2116,63 @@
   var liveLayer = document.getElementById("board-live-layer");
   var liveStickerZ = 0;   // 递增层级：后放的、选中的素材永远在最上层
 
+  // ---------- 通用往返路径：任意动态素材（车/蝴蝶/鱼…）选中后点「路径」即可设置 ----------
+  var pathLayer = document.getElementById("board-path-layer");
+  var pathPickEl = null;   // 正在等待指定终点的素材
+  var pathRunning = false;
+
+  function sizeOf(el) { return parseFloat(el.style.width) || 90; }
+  function redrawPaths() {
+    if (!pathLayer || !liveLayer) return;
+    var w = liveLayer.clientWidth, h = liveLayer.clientHeight;
+    pathLayer.setAttribute("viewBox", "0 0 " + w + " " + h);
+    var parts = [];
+    Array.prototype.forEach.call(liveLayer.querySelectorAll(".live-sticker"), function (el) {
+      var pth = el._path;
+      if (!pth) return;
+      var sz = sizeOf(el);
+      var x1 = pth.ax + sz / 2, y1 = pth.ay + sz / 2;
+      var x2 = pth.bx + sz / 2, y2 = pth.by + sz / 2;
+      parts.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#f59e0b" stroke-width="3" stroke-dasharray="9 7" stroke-linecap="round" opacity=".85"/>');
+      parts.push('<circle cx="' + x2 + '" cy="' + y2 + '" r="7" fill="#f59e0b" stroke="#fff" stroke-width="2"/>');
+    });
+    pathLayer.innerHTML = parts.join("");
+  }
+  function pathLoop(ts) {
+    var any = false;
+    Array.prototype.forEach.call(liveLayer.querySelectorAll(".live-sticker"), function (el) {
+      var pth = el._path;
+      if (!pth || pth.paused) return;
+      any = true;
+      // 正弦往返：起点->终点->起点，平滑掉头
+      var phase = ((ts - pth.t0) % pth.dur) / pth.dur;
+      var t = (1 - Math.cos(2 * Math.PI * phase)) / 2;
+      el.style.left = (pth.ax + (pth.bx - pth.ax) * t) + "px";
+      el.style.top = (pth.ay + (pth.by - pth.ay) * t) + "px";
+    });
+    if (any) requestAnimationFrame(pathLoop); else pathRunning = false;
+  }
+  function startPathLoop() { if (!pathRunning) { pathRunning = true; requestAnimationFrame(pathLoop); } }
+  function setStickerPath(el, endX, endY) {
+    if (!el) return;
+    var sz = sizeOf(el);
+    var bx = endX - sz / 2, by = endY - sz / 2;
+    var ax = parseFloat(el.style.left) || 0, ay = parseFloat(el.style.top) || 0;
+    var dist = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+    if (dist < sz * 0.7) { showBoardToast("终点离得有点近，点远一点试试"); return; }
+    el._path = { ax: ax, ay: ay, bx: bx, by: by, dur: Math.max(1400, Math.min(6000, dist * 9)), t0: performance.now(), paused: false };
+    el.classList.add("on-path");
+    redrawPaths();
+    startPathLoop();
+    showBoardToast("↩ 出发！它会沿着路线来回跑");
+  }
+  function clearStickerPath(el) {
+    if (!el || !el._path) return;
+    el._path = null;
+    el.classList.remove("on-path");
+    redrawPaths();
+  }
+
   function commitLiveSticker(st) {
     var el = document.createElement("div");
     el.className = "live-sticker";
@@ -2120,7 +2192,7 @@
     x.textContent = "✕";
     x.title = "移除";
     x.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
-    x.addEventListener("click", function (ev) { ev.stopPropagation(); el.remove(); });
+    x.addEventListener("click", function (ev) { ev.stopPropagation(); clearStickerPath(el); el.remove(); });
     el.appendChild(x);
     // 拖动移动（点一下先选中显示 ✕，再点别处取消）
     var drag = null, moved = false;
@@ -2129,6 +2201,7 @@
       var rect = el.getBoundingClientRect();
       drag = { ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
       moved = false;
+      if (el._path) el._path.paused = true;   // 拖动时先暂停往返
       try { el.setPointerCapture(ev.pointerId); } catch (e) {}
     });
     el.addEventListener("click", function (ev) {
@@ -2150,15 +2223,44 @@
       el.style.left = nx + "px";
       el.style.top = ny + "px";
     });
-    el.addEventListener("pointerup", function () { drag = null; });
-    el.addEventListener("pointercancel", function () { drag = null; });
+    el.addEventListener("pointerup", function () {
+      if (drag && el._path) {
+        // 以新位置为起点，保持原来的终点偏移继续往返
+        var pth = el._path;
+        var dx = pth.bx - pth.ax, dy = pth.by - pth.ay;
+        pth.ax = parseFloat(el.style.left) || 0;
+        pth.ay = parseFloat(el.style.top) || 0;
+        pth.bx = pth.ax + dx; pth.by = pth.ay + dy;
+        pth.t0 = performance.now(); pth.paused = false;
+        redrawPaths(); startPathLoop();
+      }
+      drag = null;
+    });
+    el.addEventListener("pointercancel", function () {
+      if (el._path) { el._path.paused = false; redrawPaths(); startPathLoop(); }
+      drag = null;
+    });
     liveLayer.appendChild(el);
     el.style.zIndex = String(++liveStickerZ);   // 新加素材置顶，不被旧的挡住
   }
 
   function clearLiveStickers() {
     if (liveLayer) liveLayer.innerHTML = "";
+    pathPickEl = null;
+    if (pathLayer) pathLayer.innerHTML = "";
+    if (pbPathBtn) pbPathBtn.classList.remove("active");
   }
+  var pbPathBtn = document.getElementById("board-path-btn");
+  if (pbPathBtn) pbPathBtn.addEventListener("click", function () {
+    if (!liveLayer) return;
+    if (pathPickEl) { pathPickEl = null; pbPathBtn.classList.remove("active"); showBoardToast("已取消设置路径"); return; }
+    var sel = liveLayer.querySelector(".live-sticker.sel");
+    if (!sel) { showBoardToast("先点一下要动的素材（如小汽车、蝴蝶），再点路径"); return; }
+    if (sel._path) { clearStickerPath(sel); showBoardToast("已取消这条路径"); return; }
+    pathPickEl = sel;
+    pbPathBtn.classList.add("active");
+    showBoardToast("点画布上任意位置，设为终点");
+  });
 
   // 导出前把动态素材"落定"到画布（图片是静态的，落定后动画层清空）
   function flattenLiveStickers(done) {
